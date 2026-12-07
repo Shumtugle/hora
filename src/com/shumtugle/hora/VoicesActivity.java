@@ -762,9 +762,9 @@ public final class VoicesActivity extends Activity {
 
     private int sceneCount(int v) {
         try {
-            String[] all = getAssets().list("cards/" + Cast.origin(v));
+            String[] all = getAssets().list(Cast.sceneDir(v));
             int n = 0;
-            while (all != null && java.util.Arrays.asList(all).contains((n + 1) + ".jpg")) {
+            while (all != null && java.util.Arrays.asList(all).contains(Cast.sceneFile(n + 1))) {
                 n++;
             }
             return n;
@@ -774,7 +774,7 @@ public final class VoicesActivity extends Activity {
     }
 
     private Bitmap scene(int v, int n) {
-        try (InputStream in = getAssets().open("cards/" + Cast.origin(v) + "/" + n + ".jpg")) {
+        try (InputStream in = getAssets().open(Cast.scenePath(v, n))) {
             // Half the memory of full colour; a photograph does not lose to it on a phone screen.
             BitmapFactory.Options o = new BitmapFactory.Options();
             o.inPreferredConfig = Bitmap.Config.RGB_565;

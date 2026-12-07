@@ -45,9 +45,35 @@ final class Cast {
     private Cast() {
     }
 
+    /**
+     * Voices whose sample is byte for byte another voice's: the package carries it once, and the
+     * build refuses to drop a copy that is not the same. Each pair is {voice, voice it shares with}.
+     */
+    static final int[][] SHARED_SAMPLE = {{9, 2}, {10, 7}};
+
     /** File name of the sample for a voice numbered from 1. */
     static String slot(int voice) {
+        for (int[] pair : SHARED_SAMPLE) {
+            if (pair[0] == voice) {
+                return "voice" + pair[1] + ".wav";
+            }
+        }
         return "voice" + voice + ".wav";
+    }
+
+    /** The voice's scenes live here, numbered from 1. */
+    static String sceneDir(int voice) {
+        return "cards/" + origin(voice);
+    }
+
+    /** File name of the voice's scene number n, counted from 1. */
+    static String sceneFile(int n) {
+        return n + ".webp";
+    }
+
+    /** Path of the voice's scene number n among the assets. */
+    static String scenePath(int voice, int n) {
+        return sceneDir(voice) + "/" + sceneFile(n);
     }
 
     /**
@@ -250,7 +276,7 @@ final class Cast {
      * face and hands; null when none is bundled for it.
      */
     static android.graphics.Bitmap card(Context c, int voice, java.util.Random pick) {
-        String dir = "cards/" + origin(voice);
+        String dir = sceneDir(voice);
         try {
             String[] all = c.getAssets().list(dir);
             if (all == null || all.length == 0) {
@@ -285,7 +311,7 @@ final class Cast {
             return made;
         }
         try {
-            java.io.InputStream in = c.getAssets().open("cards/" + origin(voice) + "/1.jpg");
+            java.io.InputStream in = c.getAssets().open(scenePath(voice, 1));
             android.graphics.Bitmap whole;
             try {
                 android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
