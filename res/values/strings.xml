@@ -203,6 +203,15 @@
     <string name="save">Save</string>
     <string name="saved">Saved</string>
     <string name="read_aloud">Read with Hora</string>
+    <string name="read_translated">Read with Hora in Russian</string>
+    <string name="translating">Putting it into Russian…</string>
+    <string name="translate_ready_now">The translator is here now. Send the text again.</string>
+    <string name="translate_coming">Fetching the translator (%1$s MB). Send the text again once it is here.</string>
+    <string name="translate_failed">The translation did not work. The text can still be read as it is: “Read with Hora”.</string>
+    <string name="translate_impossible">The translator does not run on this phone; reading the text as it is.</string>
+    <string name="translate_link">This is only a link. Open the article and send its text.</string>
+    <string name="about_translator">Translator from English</string>
+    <string name="about_lic_mpl_apache" translatable="false">MPL 2.0, Apache 2.0, MIT, BSD</string>
     <string name="to_lexicon">Hora dictionary</string>
     <string name="stop">Stop</string>
     <string name="speaking">Speaking</string>

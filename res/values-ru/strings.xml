@@ -194,6 +194,14 @@
     <string name="save">Сохранить</string>
     <string name="saved">Сохранено</string>
     <string name="read_aloud">Прочитать с Hora</string>
+    <string name="read_translated">Прочитать с Hora по-русски</string>
+    <string name="translating">Перевожу на русский…</string>
+    <string name="translate_ready_now">Переводчик уже на месте. Отправь текст ещё раз.</string>
+    <string name="translate_coming">Скачиваю переводчик (%1$s МБ). Когда скачается, отправь текст ещё раз.</string>
+    <string name="translate_failed">Не получилось перевести. Прочитать можно и без перевода: «Прочитать с Hora».</string>
+    <string name="translate_impossible">На этом телефоне переводчик не работает, читаю как есть.</string>
+    <string name="translate_link">Это только ссылка. Открой статью и отправь её текст.</string>
+    <string name="about_translator">Переводчик с английского</string>
     <string name="to_lexicon">В словарь Hora</string>
     <string name="stop">Стоп</string>
     <string name="speaking">Читаю</string>
