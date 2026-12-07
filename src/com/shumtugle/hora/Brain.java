@@ -283,6 +283,11 @@ final class Brain {
         if (!hasModel()) {
             throw new IOException("no model");
         }
+        if (!Engine.ready(context)) {
+            // The model is here but its engine is not: it comes now, by any network, as the person waits.
+            Engine.fetch(context, true, false);
+            throw new Engine.Missing();
+        }
         stopNow();
         boolean withDraft = has(SLOT_DRAFT) && !draftRefused && draftOn(context);
         boolean withVision = seeing;
@@ -329,9 +334,10 @@ final class Brain {
 
     private void start(boolean withDraft, boolean withVision) throws IOException {
         stopNow();
-        String libs = context.getApplicationInfo().nativeLibraryDir;
+        String inApp = context.getApplicationInfo().nativeLibraryDir;
+        File libs = Engine.dir(context);
         java.util.List<String> cmd = new java.util.ArrayList<String>(java.util.Arrays.asList(
-                new File(libs, PROGRAM).getPath(),
+                new File(inApp, PROGRAM).getPath(),
                 "-m", modelFile().getPath(), "--host", "127.0.0.1", "--port", String.valueOf(PORT),
                 "-c", String.valueOf(CONTEXT), "-t", String.valueOf(THREADS), "--jinja"));
         File keyFile = new File(folder(), KEY_FILE);
@@ -365,8 +371,11 @@ final class Brain {
             }
         }
         ProcessBuilder pb = new ProcessBuilder(cmd);
-        pb.environment().put("LD_LIBRARY_PATH", libs);
-        pb.directory(folder());
+        // The program stays in the app, where the system lets programs run; its libraries lie in the
+        // engine's folder, and the arithmetic for this processor is chosen from the variants found in
+        // the working folder, so the program works inside the engine's.
+        pb.environment().put("LD_LIBRARY_PATH", libs.getPath() + ":" + inApp);
+        pb.directory(libs);
         pb.redirectErrorStream(true);
         pb.redirectOutput(new File(folder(), LOG));
         long started = System.nanoTime();

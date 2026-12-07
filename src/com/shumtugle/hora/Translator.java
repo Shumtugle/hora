@@ -112,7 +112,7 @@ final class Translator {
         try {
             JSONObject o = new JSONObject(b.toString());
             Fetch.Entry e = new Fetch.Entry();
-            e.name = o.optString("name");
+            e.name = c.getString(R.string.translate_download_title);
             e.bytes = o.optLong("bytes");
             e.sha256 = o.optString("sha256").toLowerCase(java.util.Locale.ROOT);
             e.sources = o.getJSONArray("sources");

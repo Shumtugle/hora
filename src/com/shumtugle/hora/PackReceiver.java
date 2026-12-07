@@ -24,7 +24,9 @@ public final class PackReceiver extends BroadcastReceiver {
             @Override
             public void run() {
                 try {
-                    if (Translator.KEY.equals(key)) {
+                    if (Engine.KEY.equals(key)) {
+                        Engine.finish(app);
+                    } else if (Translator.KEY.equals(key)) {
                         Translator.finish(app);
                     } else if (key.startsWith("pack:")) {
                         LanguagePack.finish(app, key.substring("pack:".length()));

@@ -1045,7 +1045,10 @@ public final class BrainActivity extends Activity {
                     handler.post(new Runnable() {
                         @Override
                         public void run() {
-                            stateLine.setText(getString(R.string.lab_brain_failed, String.valueOf(e.getMessage())));
+                            stateLine.setText(e instanceof Engine.Missing
+                                    ? getString(R.string.engine_coming, Engine.megabytes(BrainActivity.this) > 0
+                                            ? String.valueOf(Engine.megabytes(BrainActivity.this)) : "")
+                                    : getString(R.string.lab_brain_failed, String.valueOf(e.getMessage())));
                         }
                     });
                 }

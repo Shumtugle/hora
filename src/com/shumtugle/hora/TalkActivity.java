@@ -122,6 +122,16 @@ public final class TalkActivity extends Activity {
         voice = Prefs.role(this, Cast.TALK);
         setContentView(build());
         takeShared(getIntent());
+        // A model from before its engine left the package: the engine is fetched now, by Wi-Fi.
+        if (Brain.get(this).hasModel() && !Engine.ready(this)) {
+            final android.content.Context app = getApplicationContext();
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    Engine.fetch(app, false, false);
+                }
+            }, "engine-fetch").start();
+        }
         // A new talk opens empty: the person speaks first. Time, weather and the book live on the Day.
         for (Line l : talk) {
             lines.addView(bubble(l));
@@ -851,12 +861,33 @@ public final class TalkActivity extends Activity {
         while (!turns.isEmpty() && !"user".equals(turns.get(0)[0])) {
             turns.remove(0);
         }
+        // A question left without an answer (the model was not ready) joins the next one.
+        for (int i = turns.size() - 1; i > 0; i--) {
+            if (turns.get(i)[0].equals(turns.get(i - 1)[0])) {
+                turns.set(i - 1, new String[] {turns.get(i)[0], turns.get(i - 1)[1] + "\n" + turns.get(i)[1]});
+                turns.remove(i);
+            }
+        }
         new Thread(new Runnable() {
             @Override
             public void run() {
                 String reply;
                 try {
                     reply = Brain.get(TalkActivity.this).ask(system, turns, tokens, jpeg).text;
+                } catch (Engine.Missing e) {
+                    // Told in a passing line, not as the model's words: it must not join the talk.
+                    int mb = Engine.megabytes(TalkActivity.this);
+                    final String told = getString(R.string.engine_coming, mb > 0 ? String.valueOf(mb) : "");
+                    handler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            lines.removeView(holder);
+                            android.widget.Toast.makeText(TalkActivity.this, told, android.widget.Toast.LENGTH_LONG).show();
+                            // Said aloud too, for one who talks without looking.
+                            VoiceService.answer(TalkActivity.this, told, v);
+                        }
+                    });
+                    return;
                 } catch (Exception e) {
                     Diag.log(TalkActivity.this, "brain: talk failed", e);
                     reply = null;
@@ -906,8 +937,13 @@ public final class TalkActivity extends Activity {
                                 + speech.getString(R.string.brain_wiki_rules, art.title) + "\n\n" + art.body;
                         java.util.List<String[]> turns = new java.util.ArrayList<String[]>();
                         turns.add(new String[] {"user", question});
-                        said = Brain.get(TalkActivity.this).ask(system, turns,
-                                Math.max(Brain.replyTokens(TalkActivity.this), 160), null).text;
+                        try {
+                            said = Brain.get(TalkActivity.this).ask(system, turns,
+                                    Math.max(Brain.replyTokens(TalkActivity.this), 160), null).text;
+                        } catch (Engine.Missing m) {
+                            // The article was found; while the model's part comes, its opening is read.
+                            said = art.opening;
+                        }
                         if (said == null || said.trim().isEmpty()) {
                             said = art.opening;
                         }

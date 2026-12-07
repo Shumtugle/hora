@@ -33,6 +33,8 @@ final class ModelDownload {
     /** Starts fetching the given slots, read from one copy of the list. Network: not on the main thread. */
     static void start(Context c, int[] slots, boolean anyNetwork) throws IOException {
         org.json.JSONObject root = Fetch.index(c);
+        // The model's engine comes with it, by the same network.
+        Engine.fetch(c, anyNetwork, false);
         for (int s : slots) {
             Fetch.start(c, key(s), Fetch.entry(root, "models", "slot", SLOTS[s]),
                     new File(Brain.get(c).outerFolder(), SLOTS[s] + ".fetched"), anyNetwork);
@@ -41,6 +43,7 @@ final class ModelDownload {
 
     /** Starts one slot from a list already read, quietly, as one of a set. */
     static void start(Context c, int slot, Fetch.Entry e) {
+        Engine.fetch(c, false, true);
         Fetch.start(c, key(slot), e, new File(Brain.get(c).outerFolder(), SLOTS[slot] + ".fetched"), false, true);
     }
 

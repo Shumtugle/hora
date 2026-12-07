@@ -196,6 +196,9 @@
     <string name="read_aloud">Прочитать с Hora</string>
     <string name="read_translated">Прочитать с Hora по-русски</string>
     <string name="translating">Перевожу на русский…</string>
+    <string name="engine_coming">Докачиваю ещё одну часть модели ИИ (%1$s МБ). Спроси ещё раз через минуту.</string>
+    <string name="engine_download_title">Модель ИИ: последняя часть</string>
+    <string name="translate_download_title">Переводчик с английского</string>
     <string name="translate_ready_now">Переводчик уже на месте. Отправь текст ещё раз.</string>
     <string name="translate_coming">Скачиваю переводчик (%1$s МБ). Когда скачается, отправь текст ещё раз.</string>
     <string name="translate_failed">Не получилось перевести. Прочитать можно и без перевода: «Прочитать с Hora».</string>

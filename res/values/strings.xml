@@ -205,6 +205,9 @@
     <string name="read_aloud">Read with Hora</string>
     <string name="read_translated">Read with Hora in Russian</string>
     <string name="translating">Putting it into Russian…</string>
+    <string name="engine_coming">Fetching one more part of the AI model (%1$s MB). Ask again in a minute.</string>
+    <string name="engine_download_title">AI model: the last part</string>
+    <string name="translate_download_title">Translator from English</string>
     <string name="translate_ready_now">The translator is here now. Send the text again.</string>
     <string name="translate_coming">Fetching the translator (%1$s MB). Send the text again once it is here.</string>
     <string name="translate_failed">The translation did not work. The text can still be read as it is: “Read with Hora”.</string>
