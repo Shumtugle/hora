@@ -22,6 +22,7 @@ import android.os.Parcelable;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -685,14 +686,26 @@ public final class Herald extends NotificationListenerService {
                     who = str(((Person) p).getName());
                 }
             }
-            return who;
+            return plainName(who);
         }
         if (Notification.CATEGORY_MESSAGE.equals(n.category)) {
             String title = str(x.getCharSequence(Notification.EXTRA_TITLE));
             // A title with a number in it is a count ("3 new messages"), not a name.
-            return title == null || title.matches("(?s).*\\d.*") ? null : title;
+            return title == null || title.matches("(?s).*\\d.*") ? null : plainName(title);
         }
         return null;
+    }
+
+    /**
+     * A sender's name as the message itself says it, pictures left out, so that one person
+     * with and without a picture in the name is counted once; a name of pictures alone stays.
+     */
+    private static String plainName(String s) {
+        if (s == null) {
+            return null;
+        }
+        String plain = named(s);
+        return plain != null ? plain : s;
     }
 
     /** Whether Hora may speak now: no quiet hours, no call, headphones in, nothing set not to disturb. */
@@ -1026,17 +1039,162 @@ public final class Herald extends NotificationListenerService {
         }
     }
 
+    // ------------------------------------------------------------ pictures in messages
+
+    /** A picture's key to its name, the thing sent, its mood; and a mood to its two doings. */
+    private HashMap<String, String[]> emojiNames;
+    private HashMap<String, String[]> emojiMoods;
+    private String emojiFor;
+
+    /** The words for the pictures in a message, in the language spoken now. */
+    private Emoji.Words emojiWords(final android.content.res.Resources res) {
+        String lang = res.getConfiguration().getLocales().get(0).toString();
+        if (emojiNames == null || !lang.equals(emojiFor)) {
+            HashMap<String, String[]> m = new HashMap<String, String[]>();
+            for (String line : res.getStringArray(R.array.emoji_names)) {
+                int eq = line.indexOf('=');
+                if (eq > 0) {
+                    String[] f = line.substring(eq + 1).split("\\|", -1);
+                    m.put(Emoji.key(line.substring(0, eq).trim()), new String[] {
+                        f[0].trim(), f.length > 1 ? f[1].trim() : "", f.length > 2 ? f[2].trim() : "",
+                    });
+                }
+            }
+            HashMap<String, String[]> d = new HashMap<String, String[]>();
+            for (String line : res.getStringArray(R.array.emoji_moods)) {
+                int eq = line.indexOf('=');
+                if (eq > 0) {
+                    String[] f = line.substring(eq + 1).split("\\|", -1);
+                    d.put(line.substring(0, eq).trim(), new String[] {f[0].trim(), f.length > 1 ? f[1].trim() : f[0].trim()});
+                }
+            }
+            emojiNames = m;
+            emojiMoods = d;
+            emojiFor = lang;
+        }
+        final HashMap<String, String[]> names = emojiNames;
+        final HashMap<String, String[]> moods = emojiMoods;
+        final String[] counts = res.getStringArray(R.array.emoji_counts);
+        return new Emoji.Words() {
+            @Override
+            public String name(String key) {
+                String[] e = names.get(key);
+                return e == null ? null : e[0];
+            }
+
+            @Override
+            public String sent(String key) {
+                String[] e = names.get(key);
+                return e == null || e[1].isEmpty() ? null : e[1];
+            }
+
+            @Override
+            public String mood(String key) {
+                String[] e = names.get(key);
+                return e == null || e[2].isEmpty() || !moods.containsKey(e[2]) ? null : e[2];
+            }
+
+            @Override
+            public String does(String mood, boolean many) {
+                String[] d = moods.get(mood);
+                return d == null ? "" : many ? d[1] : d[0];
+            }
+
+            @Override
+            public String sends(String what) {
+                return res.getString(R.string.herald_emoji_sends, what);
+            }
+
+            @Override
+            public String several() {
+                return res.getString(R.string.herald_emoji_several);
+            }
+
+            @Override
+            public String and() {
+                return res.getString(R.string.herald_emoji_and);
+            }
+
+            @Override
+            public String times(String name, int n) {
+                return res.getQuantityString(R.plurals.herald_emoji_times, n, name, count(n));
+            }
+
+            @Override
+            public String unnamed(int n) {
+                return res.getQuantityString(R.plurals.herald_emoji_unnamed, n, count(n));
+            }
+
+            private String count(int n) {
+                return n >= 2 && n - 2 < counts.length ? counts[n - 2] : String.valueOf(n);
+            }
+        };
+    }
+
+    /**
+     * A message from a person, said as a helper would tell it: pictures alone become what the
+     * sender does ("the sender smiles", "the sender is angry"), pictures after words a short "and ..."
+     * at their end. Null when there is nothing to say.
+     */
+    private String told(String sender, String conversation, String text, android.content.res.Resources res) {
+        if (text == null) {
+            return null;
+        }
+        Emoji.Words w = emojiWords(res);
+        String act = Emoji.act(text, w);
+        String words = Emoji.strip(text);
+        if (act.isEmpty()) {
+            return conversation != null && !conversation.equals(sender)
+                    ? res.getString(R.string.herald_in_group, sender, conversation, text)
+                    : res.getString(R.string.herald_writes, sender, text);
+        }
+        if (words == null || words.isEmpty() || Emoji.only(text)) {
+            String who = conversation != null && !conversation.equals(sender)
+                    ? res.getString(R.string.herald_emoji_who_in, sender, conversation) : sender;
+            return res.getString(R.string.herald_emoji_does, who, act);
+        }
+        char last = words.charAt(words.length() - 1);
+        boolean stop = last == '.' || last == '!' || last == '?' || last == (char) 0x2026;
+        String body = res.getString(stop ? R.string.herald_emoji_tail_stop : R.string.herald_emoji_tail, words, act);
+        return conversation != null && !conversation.equals(sender)
+                ? res.getString(R.string.herald_in_group, sender, conversation, body)
+                : res.getString(R.string.herald_writes, sender, body);
+    }
+
+    /** A message's words with its pictures said: null when nothing is left to say. */
+    private String spoken(String text, android.content.res.Resources res) {
+        if (text == null) {
+            return null;
+        }
+        String t = Emoji.speak(text, emojiWords(res));
+        return t.isEmpty() ? null : t;
+    }
+
+    /** A name without its pictures: null when nothing is left. */
+    private static String named(String s) {
+        String t = Emoji.strip(s);
+        return t == null || t.isEmpty() ? null : t;
+    }
+
+    /** A name without its pictures; a name of pictures alone is said by their names rather than lost. */
+    private String nameOf(String s, android.content.res.Resources res) {
+        String plain = named(s);
+        return plain != null ? plain : spoken(s, res);
+    }
+
     /** What to say about a notification, or null when there is nothing worth saying. */
     private String gist(Notification n, String app) {
         Bundle x = n.extras;
         if (x == null) {
             return null;
         }
-        String title = str(x.getCharSequence(Notification.EXTRA_TITLE));
-        String body = str(x.getCharSequence(Notification.EXTRA_TEXT));
-        String conversation = str(x.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE));
-        Parcelable[] messages = x.getParcelableArray(Notification.EXTRA_MESSAGES);
         android.content.res.Resources res = SpeechLanguage.resources(this);
+        // Pictures are said in the message, and left out of the names around it.
+        String title = nameOf(str(x.getCharSequence(Notification.EXTRA_TITLE)), res);
+        String rawBody = str(x.getCharSequence(Notification.EXTRA_TEXT));
+        String body = spoken(rawBody, res);
+        String conversation = nameOf(str(x.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)), res);
+        Parcelable[] messages = x.getParcelableArray(Notification.EXTRA_MESSAGES);
         String out;
         if (messages != null && messages.length > 0 && messages[messages.length - 1] instanceof Bundle) {
             Bundle last = (Bundle) messages[messages.length - 1];
@@ -1048,6 +1206,9 @@ public final class Herald extends NotificationListenerService {
                     sender = str(((Person) p).getName());
                 }
             }
+            if (sender != null) {
+                sender = nameOf(sender, res);
+            }
             if (sender == null) {
                 // No sender means the user's own reply.
                 return null;
@@ -1055,11 +1216,15 @@ public final class Herald extends NotificationListenerService {
             if (text == null) {
                 return null;
             }
-            out = conversation != null && !conversation.equals(sender)
-                    ? res.getString(R.string.herald_in_group, sender, conversation, text)
-                    : res.getString(R.string.herald_writes, sender, text);
-        } else if (Notification.CATEGORY_MESSAGE.equals(n.category) && title != null && body != null) {
-            out = res.getString(R.string.herald_writes, title, body);
+            out = told(sender, conversation, text, res);
+            if (out == null) {
+                return null;
+            }
+        } else if (Notification.CATEGORY_MESSAGE.equals(n.category) && title != null && rawBody != null) {
+            out = told(title, null, rawBody, res);
+            if (out == null) {
+                return null;
+            }
         } else {
             String rest = title != null && body != null ? title + ". " + body
                     : title != null ? title : body;
