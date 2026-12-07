@@ -394,6 +394,20 @@ public final class TalkActivity extends Activity {
 
     /** Opens the microphone; the words appear in the field as they are heard. */
     private void listen() {
+        if (Listen.hearDir(this) == null) {
+            // The recognizer is a piece of its own: fetched now, by any network, as the person waits.
+            final android.content.Context app = getApplicationContext();
+            int mb = Piece.HEAR.megabytes(this);
+            android.widget.Toast.makeText(this, getString(R.string.hear_coming, mb > 0 ? String.valueOf(mb) : ""),
+                    android.widget.Toast.LENGTH_LONG).show();
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    Piece.HEAR.fetch(app, true, false);
+                }
+            }, "hear-fetch").start();
+            return;
+        }
         if (!Listen.allowed(this)) {
             micAskedBefore = Prefs.micAsked(this);
             Prefs.setMicAsked(this);

@@ -391,6 +391,9 @@ public final class FirstRunActivity extends Activity {
                 } catch (Exception e) {
                     Diag.log(app, "pack: voice download could not start", e);
                 }
+                // The large stress list and the microphone's recognizer come with the voice, by Wi-Fi.
+                Piece.STRESS.fetch(app, false, true);
+                Piece.HEAR.fetch(app, false, true);
             }
         }, "first-voice").start();
         show(VOICE + 1);

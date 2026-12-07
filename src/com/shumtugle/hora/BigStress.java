@@ -19,7 +19,8 @@ import java.nio.charset.Charset;
  * memory, so a list of well over a million words costs a few megabytes.
  */
 final class BigStress {
-    private static final String ASSET = "lexicons/stress-big.tsv";
+    /** The list as it comes in its piece, compressed. */
+    private static final String PACKED = "stress-big.tsv.gz";
     private static final String FILE = "stress-big.tsv";
     private static final Charset UTF8 = Charset.forName("UTF-8");
 
@@ -31,22 +32,39 @@ final class BigStress {
         this.lines = lines;
     }
 
-    /** Unpacks the list once per app version and maps it; null if it is absent. */
+    /**
+     * Unpacks the list from its piece once per version of the piece and maps it; null while the
+     * piece is not on the phone.
+     */
     static BigStress open(Context c) {
         try {
             File dir = new File(c.getFilesDir(), Lexicon.IMPORT_DIR + "-builtin");
             File f = new File(dir, FILE);
             File stamp = new File(dir, FILE + ".version");
-            // Unpacked again only when the list itself changed, not with every new build of the app.
-            String version = BuildConfigLite.assetStamp(c, "lexicons/stress-big.stamp");
             File idx = new File(dir, FILE + ".idx");
-            if (!f.isFile() || !version.equals(Lexicon.readText(stamp))) {
+            boolean piece = Piece.STRESS.ready(c);
+            if (!piece && !f.isFile()) {
+                return null;
+            }
+            // Unpacked again only when the piece itself changed. Until the piece comes, the list an
+            // earlier build unpacked from inside the app is used as it is.
+            String version = piece ? Piece.STRESS.sum(c) : Lexicon.readText(stamp);
+            if (piece && (!f.isFile() || !version.equals(Lexicon.readText(stamp)))) {
                 if (!dir.isDirectory() && !dir.mkdirs()) {
                     return null;
                 }
-                idx.delete();
-                copy(c.getAssets().open(ASSET), f);
-                Lexicon.writeFile(stamp, version);
+                try {
+                    copy(new java.util.zip.GZIPInputStream(new java.io.FileInputStream(Piece.STRESS.file(c, PACKED)),
+                            1 << 16), f);
+                    idx.delete();
+                    Lexicon.writeFile(stamp, version);
+                } catch (IOException e) {
+                    // A full disk keeps the list it had, if any; no half-written copy is left behind.
+                    new File(f.getPath() + ".tmp").delete();
+                    if (!f.isFile()) {
+                        return null;
+                    }
+                }
             }
             RandomAccessFile raf = new RandomAccessFile(f, "r");
             try {
@@ -67,6 +85,14 @@ final class BigStress {
     }
 
     /** Where every line starts, read in large blocks rather than byte by byte. */
+    /** Removes the unpacked list and its index: the piece it came from is gone. */
+    static void forget(Context c) {
+        File dir = new File(c.getFilesDir(), Lexicon.IMPORT_DIR + "-builtin");
+        new File(dir, FILE).delete();
+        new File(dir, FILE + ".idx").delete();
+        new File(dir, FILE + ".version").delete();
+    }
+
     private static int[] index(MappedByteBuffer map) {
         int size = map.limit();
         byte[] block = new byte[1 << 20];

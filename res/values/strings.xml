@@ -207,6 +207,12 @@
     <string name="translating">Putting it into Russian…</string>
     <string name="engine_coming">Fetching one more part of the AI model (%1$s MB). Ask again in a minute.</string>
     <string name="engine_download_title">AI model: the last part</string>
+    <string name="hear_download_title">Speech recognition</string>
+    <string name="hear_coming">Fetching speech recognition (%1$s MB). Touch the microphone again once it is here.</string>
+    <string name="stress_download_title">Large stress dictionary</string>
+    <string name="stress_note">The voices place stresses in books and answers by it; without it, by the small dictionary, with mistakes.</string>
+    <string name="hear_note">The microphone in the talk works with it.</string>
+    <string name="piece_bad_file">This is not the right file: something is missing in it, or it is damaged.</string>
     <string name="translate_download_title">Translator from English</string>
     <string name="translate_ready_now">The translator is here now. Send the text again.</string>
     <string name="translate_coming">Fetching the translator (%1$s MB). Send the text again once it is here.</string>
@@ -1048,6 +1054,7 @@
     <string name="lang_russian">Russian</string>
     <string name="lang_builtin">Built in</string>
     <string name="lang_english">English</string>
+    <string name="lang_removing">Removing…</string>
     <string name="lang_absent">Not installed</string>
     <string name="lang_get_wifi">Download over Wi-Fi · about 100 MB</string>
     <string name="lang_get_now">Download now, over any network</string>
@@ -1072,7 +1079,10 @@
     <string name="all_title">Everything for Hora</string>
     <string name="all_text">The voice, English, the AI model and everything for photos, in one download. Over Wi-Fi and in the background: answer the rest while it runs. The voice comes first.</string>
     <string name="all_get">Download everything · 4.3 GB</string>
-    <string name="all_only_voice">Only the voice · 100 MB</string>
+    <string name="all_only_voice">Only the voice · 140 MB</string>
+    <string name="all_now_engine">the last part of the AI model</string>
+    <string name="all_now_hear">speech recognition</string>
+    <string name="all_now_stress">the large stress dictionary</string>
     <string name="all_item_voice">Hora\'s voice</string>
     <string name="all_item_english">English</string>
     <string name="all_item_decoder">Full decoder</string>

@@ -36,8 +36,6 @@ final class Listen {
         void done(String line, boolean failed);
     }
 
-    private static final String SLOT = "hear";
-    private static final String MARKER = ".unpacked";
     /** A tenth of a second of sound: what the screen redraws at, and what the model is fed. */
     private static final int PIECE = Hearing.RATE / 10;
     /** However the talk goes, the microphone closes after this long. */
@@ -261,81 +259,39 @@ final class Listen {
         return Hearing.expect(all);
     }
 
-    /** Called with the lock held: the model, unpacked and loaded once. */
+    /**
+     * Where the recognizer lies: its piece, or, until the piece comes, the copy an earlier build
+     * unpacked from inside the app. Once the piece is here the old copy goes. Null when neither is.
+     */
+    static File hearDir(Context c) {
+        File old = new File(c.getFilesDir(), "hear");
+        if (Piece.HEAR.ready(c)) {
+            if (old.isDirectory()) {
+                Voice.deleteTree(old);
+            }
+            return Piece.HEAR.dir(c);
+        }
+        for (String f : Hearing.FILES) {
+            if (!new File(old, f).isFile()) {
+                return null;
+            }
+        }
+        return new File(old, ".unpacked").isFile() ? old : null;
+    }
+
+    /** Called with the lock held: the model, from its piece, loaded once. */
     private Hearing model() throws java.io.IOException {
         if (kept != null) {
             return kept;
         }
+        File dir = hearDir(app);
+        if (dir == null) {
+            throw new java.io.IOException("the recognizer is not on the phone");
+        }
         long t0 = SystemClock.elapsedRealtime();
-        File dir = new File(app.getFilesDir(), SLOT);
-        File marker = new File(dir, MARKER);
-        // Unpacked again only when the model itself changed, not with every new build of the app.
-        String stamp = BuildConfigLite.assetStamp(app, SLOT + "/stamp.txt");
-        if (!marker.isFile() || !stamp.equals(Voice.readSmall(marker))) {
-            unpack(dir, stamp);
-        }
-        try {
-            kept = new Hearing(dir, 2);
-        } catch (RuntimeException e) {
-            // A model that would not load is unpacked afresh next time rather than trusted forever.
-            marker.delete();
-            throw e;
-        }
+        kept = new Hearing(dir, 2);
         Diag.mark(app, "listen: model ready in " + (SystemClock.elapsedRealtime() - t0) + " ms");
         return kept;
-    }
-
-    /**
-     * Copies the model out of the app into a side folder, each file forced to the disk, then puts
-     * the folder in place and marks it last: a crash or a lost battery midway leaves no marker,
-     * so a half-copied model is never taken for a whole one.
-     */
-    private void unpack(File dir, String stamp) throws java.io.IOException {
-        File side = new File(app.getFilesDir(), SLOT + ".part");
-        Voice.deleteTree(side);
-        if (!side.mkdirs()) {
-            throw new java.io.IOException("cannot create " + side);
-        }
-        byte[] buf = new byte[1 << 16];
-        try {
-            copyOut(side, buf);
-        } catch (java.io.IOException e) {
-            // A full disk must not keep a dead half-copy around.
-            Voice.deleteTree(side);
-            throw e;
-        }
-        Voice.deleteTree(dir);
-        if (!side.renameTo(dir)) {
-            Voice.deleteTree(side);
-            throw new java.io.IOException("cannot put " + side + " in place");
-        }
-        java.io.FileOutputStream m = new java.io.FileOutputStream(new File(dir, MARKER));
-        try {
-            m.write(stamp.getBytes("UTF-8"));
-            m.getFD().sync();
-        } finally {
-            m.close();
-        }
-    }
-
-    private void copyOut(File side, byte[] buf) throws java.io.IOException {
-        for (String name : Hearing.FILES) {
-            java.io.InputStream in = app.getAssets().open(SLOT + "/" + name);
-            try {
-                java.io.FileOutputStream out = new java.io.FileOutputStream(new File(side, name));
-                try {
-                    int n;
-                    while ((n = in.read(buf)) > 0) {
-                        out.write(buf, 0, n);
-                    }
-                    out.getFD().sync();
-                } finally {
-                    out.close();
-                }
-            } finally {
-                in.close();
-            }
-        }
     }
 
     /** Lets the model go after a while unused; a listening in progress keeps it. */

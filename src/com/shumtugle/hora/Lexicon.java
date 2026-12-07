@@ -52,7 +52,8 @@ final class Lexicon {
     private static Map<String, String> stressBase;
     /** Last layer: a large on-disk list for less frequent words. */
     private static BigStress bigStress;
-    private static boolean bigStressTried;
+    /** The large list's version last tried, "" for none: a list that arrives later is opened then. */
+    private static String bigStressTriedFor;
 
     private final List<Pattern> patterns = new ArrayList<Pattern>();
     private final List<String> replacements = new ArrayList<String>();
@@ -73,9 +74,14 @@ final class Lexicon {
         if (stressBase == null) {
             stressBase = loadPairs(c, STRESS_ASSET, " = ");
         }
-        if (!bigStressTried) {
-            bigStressTried = true;
-            bigStress = BigStress.open(c);
+        // Opened again when its source changes: the copy from an earlier build gives way to the piece.
+        String version = Piece.STRESS.ready(c) ? Piece.STRESS.sum(c) : "";
+        if (!version.equals(bigStressTriedFor)) {
+            bigStressTriedFor = version;
+            BigStress opened = BigStress.open(c);
+            if (opened != null || bigStress == null) {
+                bigStress = opened;
+            }
         }
         String stamp = stamp(c);
         if (cached == null || !stamp.equals(cachedStamp)) {

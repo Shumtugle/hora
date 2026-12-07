@@ -284,9 +284,12 @@ final class Brain {
             throw new IOException("no model");
         }
         if (!Engine.ready(context)) {
-            // The model is here but its engine is not: it comes now, by any network, as the person waits.
+            // The model is here but its engine is not (or not yet marked whole): an earlier copy is
+            // taken if it matches, otherwise the engine comes now, by any network, as the person waits.
             Engine.fetch(context, true, false);
-            throw new Engine.Missing();
+            if (!Engine.ready(context)) {
+                throw new Engine.Missing();
+            }
         }
         stopNow();
         boolean withDraft = has(SLOT_DRAFT) && !draftRefused && draftOn(context);

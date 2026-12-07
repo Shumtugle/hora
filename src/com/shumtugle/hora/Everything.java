@@ -64,6 +64,9 @@ final class Everything {
         }
     }
 
+    /** The pieces fetched with the set. */
+    private static final Piece[] PIECES = {Piece.ENGINE, Piece.HEAR, Piece.STRESS};
+
     private Everything() {
     }
 
@@ -88,7 +91,12 @@ final class Everything {
                 return false;
             }
         }
-        return Engine.ready(c);
+        for (Piece piece : PIECES) {
+            if (!piece.ready(c)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -136,18 +144,21 @@ final class Everything {
                 }
             });
         }
-        // The model's engine comes with the set, and goes on the bar like the rest.
-        int engineMb = Engine.megabytes(c);
-        total += engineMb * 1048576L;
-        if (!Engine.ready(c) && !Engine.coming(c)) {
-            need += 2L * engineMb * 1048576L;
-            final Context app = c.getApplicationContext();
-            starts.add(new Runnable() {
-                @Override
-                public void run() {
-                    Engine.fetch(app, false, true);
-                }
-            });
+        // The pieces (the model's engine, the microphone's recognizer, the large stress list) come
+        // with the set, and go on the bar like the rest.
+        for (final Piece piece : PIECES) {
+            long b = piece.bytes(c);
+            total += b;
+            if (!piece.ready(c) && !piece.coming(c)) {
+                need += 2L * b;
+                final Context app = c.getApplicationContext();
+                starts.add(new Runnable() {
+                    @Override
+                    public void run() {
+                        piece.fetch(app, false, true);
+                    }
+                });
+            }
         }
         // A file that comes in parts holds one part beside the joined file for a moment.
         need += biggest + SPARE;
@@ -215,16 +226,18 @@ final class Everything {
             }
             take(st, pr, ModelDownload.slotName(s));
         }
-        if (Engine.ready(c)) {
-            long n = Engine.megabytes(c) * 1048576L;
-            st.done += n;
-            known += n;
-        } else {
-            Fetch.Progress pr = Fetch.progress(c, Engine.KEY);
+        for (Piece piece : PIECES) {
+            if (piece.ready(c)) {
+                long n = piece.bytes(c);
+                st.done += n;
+                known += n;
+                continue;
+            }
+            Fetch.Progress pr = Fetch.progress(c, piece.key());
             if (pr == null) {
                 st.missing++;
             } else {
-                take(st, pr, "engine");
+                take(st, pr, piece.key());
             }
         }
         st.voiceReady = Voice.ready(c);
@@ -258,6 +271,9 @@ final class Everything {
             case LanguagePack.DECODER: return c.getString(R.string.all_now_decoder);
             case "model": return c.getString(R.string.all_now_model);
             case "vision": return c.getString(R.string.all_now_vision);
+            case "piece:engine": return c.getString(R.string.all_now_engine);
+            case "piece:hear": return c.getString(R.string.all_now_hear);
+            case "piece:stress": return c.getString(R.string.all_now_stress);
             default: return "";
         }
     }

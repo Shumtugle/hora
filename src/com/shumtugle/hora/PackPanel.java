@@ -2,6 +2,7 @@ package com.shumtugle.hora;
 
 import android.app.Activity;
 import android.app.DownloadManager;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Handler;
@@ -18,8 +19,106 @@ import java.io.InputStream;
  * The screen that holds the panel passes on its resume, pause and results.
  */
 final class PackPanel {
+    /** What a panel shows and acts on: a language pack, or a piece of the app fetched apart. */
+    interface Item {
+        String key();
+
+        boolean installed(Context c);
+
+        long size(Context c);
+
+        void start(Context c, boolean anyNetwork) throws Exception;
+
+        int finish(Context c);
+
+        void unpack(Context c, InputStream in) throws java.io.IOException;
+
+        void remove(Context c);
+    }
+
+    /** A language pack as a panel's item. */
+    static Item pack(final String id) {
+        return new Item() {
+            @Override
+            public String key() {
+                return LanguagePack.key(id);
+            }
+
+            @Override
+            public boolean installed(Context c) {
+                return LanguagePack.installed(c, id);
+            }
+
+            @Override
+            public long size(Context c) {
+                return LanguagePack.size(c, id);
+            }
+
+            @Override
+            public void start(Context c, boolean anyNetwork) throws Exception {
+                LanguagePack.start(c, id, anyNetwork);
+            }
+
+            @Override
+            public int finish(Context c) {
+                return LanguagePack.finish(c, id);
+            }
+
+            @Override
+            public void unpack(Context c, InputStream in) throws java.io.IOException {
+                LanguagePack.unpack(c, id, in);
+            }
+
+            @Override
+            public void remove(Context c) {
+                LanguagePack.remove(c, id);
+            }
+        };
+    }
+
+    /** A piece of the app as a panel's item. */
+    static Item piece(final Piece p) {
+        return new Item() {
+            @Override
+            public String key() {
+                return p.key();
+            }
+
+            @Override
+            public boolean installed(Context c) {
+                return p.ready(c);
+            }
+
+            @Override
+            public long size(Context c) {
+                return p.size(c);
+            }
+
+            @Override
+            public void start(Context c, boolean anyNetwork) {
+                p.fetch(c, anyNetwork, false);
+            }
+
+            @Override
+            public int finish(Context c) {
+                return p.finish(c);
+            }
+
+            @Override
+            public void unpack(Context c, InputStream in) throws java.io.IOException {
+                p.unpack(c, in);
+            }
+
+            @Override
+            public void remove(Context c) {
+                p.remove(c);
+            }
+        };
+    }
+
     private final Activity a;
     private final String id;
+    private final Item item;
     private final int request;
     private final int megabytes;
     private final int badFile;
@@ -50,8 +149,15 @@ final class PackPanel {
      */
     PackPanel(Activity a, String id, int request, int megabytes, int badFile, int note, boolean removable,
               Runnable changed) {
+        this(a, id, pack(id), request, megabytes, badFile, note, removable, changed);
+    }
+
+    /** The same for any item; id names it in the journal and the thread. */
+    PackPanel(Activity a, String id, Item item, int request, int megabytes, int badFile, int note, boolean removable,
+              Runnable changed) {
         this.a = a;
         this.id = id;
+        this.item = item;
         this.request = request;
         this.megabytes = megabytes;
         this.badFile = badFile;
@@ -78,12 +184,12 @@ final class PackPanel {
     }
 
     private void settle() {
-        Fetch.Progress p = Fetch.progress(a, LanguagePack.key(id));
+        Fetch.Progress p = Fetch.progress(a, item.key());
         if (p != null && (p.status == DownloadManager.STATUS_SUCCESSFUL || p.status == DownloadManager.STATUS_FAILED)) {
             work(R.string.lang_installing, new Job() {
                 @Override
                 public String run() {
-                    return LanguagePack.finish(a, id) == Fetch.FAILED ? a.getString(R.string.lang_failed) : null;
+                    return item.finish(a) == Fetch.FAILED ? a.getString(R.string.lang_failed) : null;
                 }
             });
         }
@@ -98,13 +204,13 @@ final class PackPanel {
             plate.addView(Kit.status(a, a.getString(busy), Kit.Mood.UNKNOWN));
             return;
         }
-        Fetch.Progress p = Fetch.progress(a, LanguagePack.key(id));
+        Fetch.Progress p = Fetch.progress(a, item.key());
         if (p != null && p.status != DownloadManager.STATUS_SUCCESSFUL && p.status != DownloadManager.STATUS_FAILED) {
             plate.addView(Kit.status(a, downloading(p), Kit.Mood.UNKNOWN));
             box.addView(Kit.link(a, a.getString(R.string.lang_cancel), new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    Fetch.cancel(a, LanguagePack.key(id));
+                    Fetch.cancel(a, item.key());
                     show();
                 }
             }), Kit.below(a, 8));
@@ -118,11 +224,11 @@ final class PackPanel {
             settle();
             return;
         }
-        boolean pack = LanguagePack.installed(a, id);
+        boolean pack = item.installed(a);
         // The voice may still live where an older build put it: it is here all the same.
         if (pack || (LanguagePack.NATIVE.equals(id) && Voice.ready(a))) {
             plate.addView(Kit.status(a, pack ? a.getString(R.string.lang_installed,
-                    Math.round(LanguagePack.size(a, id) / 1e6)) : a.getString(R.string.lang_builtin), Kit.Mood.FINE));
+                    Math.round(item.size(a) / 1e6)) : a.getString(R.string.lang_builtin), Kit.Mood.FINE));
             if (note != 0) {
                 TextView line = Ui.text(a, a.getString(note), 14, Palette.MUTED);
                 line.setPadding(Ui.dp(a, Kit.PAD), 0, Ui.dp(a, Kit.PAD), Ui.dp(a, 16));
@@ -132,11 +238,14 @@ final class PackPanel {
                 box.addView(Kit.link(a, a.getString(R.string.lang_remove), new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        LanguagePack.remove(a, id);
-                        show();
-                        if (changed != null) {
-                            changed.run();
-                        }
+                        // Off the window's thread: a fetch of the same part may hold it for a moment.
+                        work(R.string.lang_removing, new Job() {
+                            @Override
+                            public String run() {
+                                item.remove(a);
+                                return null;
+                            }
+                        });
                     }
                 }), Kit.below(a, 8));
             }
@@ -185,7 +294,7 @@ final class PackPanel {
             @Override
             public String run() {
                 try {
-                    LanguagePack.start(a, id, anyNetwork);
+                    item.start(a, anyNetwork);
                     return null;
                 } catch (Exception e) {
                     Diag.log(a, "pack: list unavailable for " + id, e);
@@ -209,7 +318,7 @@ final class PackPanel {
             @Override
             public String run() {
                 try (InputStream in = a.getContentResolver().openInputStream(uri)) {
-                    LanguagePack.unpack(a, id, in);
+                    item.unpack(a, in);
                     Diag.mark(a, "pack: " + id + " taken from a file");
                     return null;
                 } catch (Exception e) {

@@ -198,6 +198,12 @@
     <string name="translating">Перевожу на русский…</string>
     <string name="engine_coming">Докачиваю ещё одну часть модели ИИ (%1$s МБ). Спроси ещё раз через минуту.</string>
     <string name="engine_download_title">Модель ИИ: последняя часть</string>
+    <string name="hear_download_title">Распознавание речи</string>
+    <string name="hear_coming">Скачиваю распознавание речи (%1$s МБ). Нажми микрофон ещё раз, когда скачается.</string>
+    <string name="stress_download_title">Большой словарь ударений</string>
+    <string name="stress_note">По нему голоса ставят ударения в книгах и ответах; без него — по малому словарю, с ошибками.</string>
+    <string name="hear_note">С ним работает микрофон в разговоре.</string>
+    <string name="piece_bad_file">Это не тот файл: в нём нет нужного или он повреждён.</string>
     <string name="translate_download_title">Переводчик с английского</string>
     <string name="translate_ready_now">Переводчик уже на месте. Отправь текст ещё раз.</string>
     <string name="translate_coming">Скачиваю переводчик (%1$s МБ). Когда скачается, отправь текст ещё раз.</string>
@@ -2152,6 +2158,7 @@
     <string name="lang_builtin">Встроен</string>
     <string name="lang_english">Английский</string>
     <string name="lang_absent">Не установлен</string>
+    <string name="lang_removing">Удаляю…</string>
     <string name="lang_get_wifi">Скачать по Wi-Fi · около 100 МБ</string>
     <string name="lang_get_now">Скачать сейчас, по любой сети</string>
     <string name="lang_from_file">Установить из файла</string>
@@ -2175,7 +2182,10 @@
     <string name="all_title">Всё для Hora</string>
     <string name="all_text">Голос, английский, модель ИИ и всё для фото — одной загрузкой. По Wi-Fi и в фоне: пока она идёт, отвечай на остальное. Голос придёт первым.</string>
     <string name="all_get">Скачать всё · 4,3 ГБ</string>
-    <string name="all_only_voice">Только голос · 100 МБ</string>
+    <string name="all_only_voice">Только голос · 140 МБ</string>
+    <string name="all_now_engine">последняя часть модели ИИ</string>
+    <string name="all_now_hear">распознавание речи</string>
+    <string name="all_now_stress">большой словарь ударений</string>
     <string name="all_item_voice">Голос Hora</string>
     <string name="all_item_english">Английский</string>
     <string name="all_item_decoder">Полный декодер</string>
