@@ -49,6 +49,7 @@ public final class HeraldActivity extends Activity {
     /** The wireless devices met, rebuilt as answers come; the wire switch below them stays put. */
     private LinearLayout earsList;
     private LinearLayout wiredRow;
+    private LinearLayout fiRow;
     /** An answer given in the notification while this screen is open shows at once. */
     private final android.content.BroadcastReceiver earsChanged = new android.content.BroadcastReceiver() {
         @Override
@@ -113,6 +114,24 @@ public final class HeraldActivity extends Activity {
         });
         voice.addView(voiceRow);
         list.addView(voice, Kit.wide());
+
+        // Finnish words are named, not read in a voice that would mangle them; translated only on request.
+        list.addView(Kit.section(this, getString(R.string.herald_fi_section)));
+        LinearLayout fi = Kit.plate(this);
+        fiRow = Kit.rowToggle(this, getString(R.string.herald_fi_switch), fiSub(), Prefs.fiTranslateShared(this),
+                new Kit.Flip() {
+                    @Override
+                    public void flipped(boolean on) {
+                        Prefs.setFiTranslate(HeraldActivity.this, on);
+                        Diag.mark(HeraldActivity.this, "herald: Finnish translation " + (on ? "on" : "off"));
+                        if (on) {
+                            fetchFinnish();
+                        }
+                        showFiSub();
+                    }
+                });
+        fi.addView(fiRow);
+        list.addView(fi, Kit.wide());
 
 
         // Whose ears each wireless device is: asked once per device, every answer here to see and change.
@@ -271,6 +290,79 @@ public final class HeraldActivity extends Activity {
         loadApps();
     }
 
+    /** What the Finnish row says under its title: the rule, or that the translator is on its way. */
+    private String fiSub() {
+        if (!Prefs.fiTranslateShared(this)) {
+            return getString(R.string.herald_fi_sub);
+        }
+        if (!Translator.possible()) {
+            return getString(R.string.herald_fi_sub_impossible);
+        }
+        if (!Translator.ready(this, Translator.FI_EN) || !Translator.ready(this, Translator.EN_RU)) {
+            int mb = (Translator.ready(this, Translator.FI_EN) ? 0 : Translator.megabytes(this, Translator.FI_EN))
+                    + (Translator.ready(this, Translator.EN_RU) ? 0 : Translator.megabytes(this, Translator.EN_RU));
+            return getString(R.string.herald_fi_sub_fetching, String.valueOf(mb));
+        }
+        return getString(R.string.herald_fi_sub);
+    }
+
+    private void showFiSub() {
+        if (fiRow != null) {
+            ((TextView) ((LinearLayout) fiRow.getChildAt(0)).getChildAt(1)).setText(fiSub());
+        }
+    }
+
+    /**
+     * Off the window's thread: a download that finished while nobody listened is unpacked now,
+     * one that failed or vanished is asked for again; then the row says how things stand.
+     */
+    private void catchUpFinnish() {
+        if (!Prefs.fiTranslateShared(this) || !Translator.possible()) {
+            return;
+        }
+        final android.content.Context app = getApplicationContext();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                for (Translator.Pair p : new Translator.Pair[] {Translator.FI_EN, Translator.EN_RU}) {
+                    if (!Translator.ready(app, p) && Translator.coming(app, p)) {
+                        Translator.finish(app, p);
+                    }
+                }
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!isFinishing() && !isDestroyed()) {
+                            // Turned off meanwhile: nothing is fetched.
+                            if (Prefs.fiTranslateShared(HeraldActivity.this)) {
+                                fetchFinnish();
+                            }
+                            showFiSub();
+                        }
+                    }
+                });
+            }
+        }, "finnish-catch-up").start();
+    }
+
+    /** Asks for whatever of the two models is missing, over Wi-Fi only: together they are large. */
+    private void fetchFinnish() {
+        if (!Translator.possible()) {
+            Diag.mark(this, "translate: impossible here, " + Translator.why());
+            return;
+        }
+        for (Translator.Pair p : new Translator.Pair[] {Translator.FI_EN, Translator.EN_RU}) {
+            if (Translator.ready(this, p) || Translator.coming(this, p) || Translator.unpacking(this, p)) {
+                continue;
+            }
+            try {
+                Translator.fetch(this, p, false);
+            } catch (java.io.IOException e) {
+                Diag.log(this, "translate: cannot fetch " + p.from + "-" + p.into, e);
+            }
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
@@ -279,6 +371,8 @@ public final class HeraldActivity extends Activity {
         }
         showState();
         showEars();
+        showFiSub();
+        catchUpFinnish();
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             registerReceiver(earsChanged, new android.content.IntentFilter(EarsAnswer.ACTION_CHANGED),
                     RECEIVER_NOT_EXPORTED);

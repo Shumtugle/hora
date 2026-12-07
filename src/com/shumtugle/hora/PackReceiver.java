@@ -27,8 +27,8 @@ public final class PackReceiver extends BroadcastReceiver {
                     Piece piece = Piece.byKey(key);
                     if (piece != null) {
                         piece.finish(app);
-                    } else if (Translator.KEY.equals(key)) {
-                        Translator.finish(app);
+                    } else if (Translator.byKey(key) != null) {
+                        Translator.finish(app, Translator.byKey(key));
                     } else if (key.startsWith("pack:")) {
                         LanguagePack.finish(app, key.substring("pack:".length()));
                     } else if (ModelDownload.slotOf(key) >= 0) {

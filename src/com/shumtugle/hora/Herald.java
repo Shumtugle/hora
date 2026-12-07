@@ -560,12 +560,14 @@ public final class Herald extends NotificationListenerService {
             heldBack = !r.matchesInterruptionFilter();
         }
         String app = label(pkg);
-        String said = gist(n, app);
+        final FinnishPost[] foreign = new FinnishPost[1];
+        String said = gist(n, app, foreign);
         if (said == null) {
             // Nothing worth saying: a reply of one's own, an empty post. Not news, not missed either.
             return;
         }
-        if (!fresh(sbn, n, pkg, said)) {
+        // Finnish is named by who wrote it alone: its own words keep two posts apart.
+        if (!fresh(sbn, n, pkg, foreign[0] == null ? said : said + '\n' + foreign[0].text)) {
             return;
         }
         if (heldBack) {
@@ -593,7 +595,7 @@ public final class Herald extends NotificationListenerService {
             @Override
             public void run() {
                 try {
-                    read(a, s, key, from);
+                    read(a, s, key, from, foreign[0]);
                 } catch (Throwable t) {
                     Diag.mark(Herald.this, "herald: failed, " + a + ", " + t.getClass().getSimpleName());
                 } finally {
@@ -1183,7 +1185,7 @@ public final class Herald extends NotificationListenerService {
     }
 
     /** What to say about a notification, or null when there is nothing worth saying. */
-    private String gist(Notification n, String app) {
+    private String gist(Notification n, String app, FinnishPost[] foreign) {
         Bundle x = n.extras;
         if (x == null) {
             return null;
@@ -1216,16 +1218,40 @@ public final class Herald extends NotificationListenerService {
             if (text == null) {
                 return null;
             }
+            String group = conversation != null && !conversation.equals(sender) ? conversation : null;
+            FinnishPost f = FinnishPost.of(group != null ? FinnishPost.GROUP : FinnishPost.WRITES, sender, group, text);
+            if (f != null) {
+                foreign[0] = f;
+                return shorten(f.named(res));
+            }
             out = told(sender, conversation, text, res);
             if (out == null) {
                 return null;
             }
         } else if (Notification.CATEGORY_MESSAGE.equals(n.category) && title != null && rawBody != null) {
+            FinnishPost f = FinnishPost.of(FinnishPost.WRITES, title, null, rawBody);
+            if (f != null) {
+                foreign[0] = f;
+                return shorten(f.named(res));
+            }
             out = told(title, null, rawBody, res);
             if (out == null) {
                 return null;
             }
         } else {
+            FinnishPost f = Notification.CATEGORY_EMAIL.equals(n.category) && title != null && rawBody != null
+                    ? FinnishPost.of(FinnishPost.MAIL, title, null, rawBody) : null;
+            if (f == null && rawBody != null) {
+                // The body decides; a title that is not Finnish itself (often a name) is still said.
+                String head = title != null && !Finnish.likely(title) ? title : null;
+                f = FinnishPost.of(FinnishPost.OTHER, app, head, rawBody);
+            } else if (f == null && title != null) {
+                f = FinnishPost.of(FinnishPost.OTHER, app, null, title);
+            }
+            if (f != null) {
+                foreign[0] = f;
+                return shorten(f.named(res));
+            }
             String rest = title != null && body != null ? title + ". " + body
                     : title != null ? title : body;
             if (rest == null) {
@@ -1234,6 +1260,95 @@ public final class Herald extends NotificationListenerService {
             out = res.getString(R.string.herald_other, app, rest);
         }
         return shorten(out);
+    }
+
+    /**
+     * A notification in Finnish: said as such ("writes in Finnish"), its words not read in a
+     * voice that would only mangle them; or, when the person asked for it and the models are
+     * on the phone, said in translation, marked as one.
+     */
+    static final class FinnishPost {
+        static final int WRITES = 0;
+        static final int GROUP = 1;
+        static final int MAIL = 2;
+        static final int OTHER = 3;
+        final int kind;
+        /** Who wrote, or the app for the rest. */
+        final String who;
+        /** The group a message came in; for the rest, a title said as it is. */
+        final String group;
+        /** The words to translate, pictures left out. */
+        final String text;
+
+        private FinnishPost(int kind, String who, String group, String text) {
+            this.kind = kind;
+            this.who = who;
+            this.group = group;
+            this.text = text;
+        }
+
+        /** The notification as Finnish, or null when its words are not Finnish. */
+        static FinnishPost of(int kind, String who, String group, String raw) {
+            String t = raw == null ? null : Emoji.strip(raw);
+            if (who == null || t == null || !Finnish.likely(t)) {
+                return null;
+            }
+            return new FinnishPost(kind, who, group, t);
+        }
+
+        /** Said without its words: who wrote, and that it is in Finnish. */
+        String named(android.content.res.Resources res) {
+            switch (kind) {
+                case GROUP:
+                    return res.getString(R.string.herald_fi_in_group, who, group);
+                case MAIL:
+                    return res.getString(R.string.herald_fi_mail, who);
+                case OTHER:
+                    return group != null ? res.getString(R.string.herald_fi_other_titled, who, group)
+                            : res.getString(R.string.herald_fi_other, who);
+                default:
+                    return res.getString(R.string.herald_fi_writes, who);
+            }
+        }
+
+        /** Said with its words in translation. */
+        String translated(android.content.res.Resources res, String words) {
+            switch (kind) {
+                case GROUP:
+                    return res.getString(R.string.herald_fi_in_group_tr, who, group, words);
+                case MAIL:
+                    return res.getString(R.string.herald_fi_mail_tr, who, words);
+                case OTHER:
+                    return group != null ? res.getString(R.string.herald_fi_other_titled_tr, who, group, words)
+                            : res.getString(R.string.herald_fi_other_tr, who, words);
+                default:
+                    return res.getString(R.string.herald_fi_writes_tr, who, words);
+            }
+        }
+    }
+
+    /**
+     * Worker thread. A Finnish notification in translation when the person asked for it and
+     * the models are here; otherwise, or if translating fails, as it was named.
+     */
+    private String inTranslation(FinnishPost f, String named) {
+        if (f == null || !Prefs.fiTranslateShared(this)) {
+            return named;
+        }
+        android.content.res.Resources res = SpeechLanguage.resources(this);
+        boolean russian = "ru".equals(res.getConfiguration().getLocales().get(0).getLanguage());
+        if (!Translator.finnishReady(this, russian)) {
+            return named;
+        }
+        try {
+            long t0 = System.currentTimeMillis();
+            String words = Translator.fromFinnish(this, f.text, russian);
+            Diag.mark(this, "herald: Finnish translated in " + (System.currentTimeMillis() - t0) + " ms");
+            return words == null || words.trim().isEmpty() ? named : shorten(f.translated(res, words.trim()));
+        } catch (java.io.IOException | RuntimeException e) {
+            Diag.mark(this, "herald: Finnish not translated, " + e.getClass().getSimpleName());
+            return named;
+        }
     }
 
     private static String shorten(String s) {
@@ -1551,13 +1666,16 @@ public final class Herald extends NotificationListenerService {
      * is kept to be told later; before one it reads, it says in the same breath what was missed.
      */
     private int read(String app, String said, String key, String sender) throws Exception {
+        return read(app, said, key, sender, null);
+    }
+
+    /** The same, for a notification in Finnish: translated, if asked for, only once it is sure to be said. */
+    private int read(String app, String said, String key, String sender, FinnishPost finnish) throws Exception {
         if (Prefs.silenceShared(this)) {
             // Silence came while this waited its turn: it is not said, and not kept for later.
             Diag.mark(this, "herald: silence, " + app);
             return SILENT;
         }
-        // The notification's own words, before anything missed is put in front of them.
-        final String own = said;
         // A route hint that came in meanwhile goes first.
         sayRouteSafely();
         if (key != null && gone.remove(key)) {
@@ -1583,6 +1701,20 @@ public final class Herald extends NotificationListenerService {
             purr();
             return SILENT;
         }
+        if (finnish != null) {
+            said = inTranslation(finnish, said);
+            // Translating may have waited on another text being translated: what changed meanwhile counts.
+            if (Prefs.silenceShared(this)) {
+                Diag.mark(this, "herald: silence after translating, " + app);
+                return SILENT;
+            }
+            if (key != null && gone.remove(key)) {
+                Diag.mark(this, "herald: gone while translating, " + app);
+                return SILENT;
+            }
+        }
+        // The notification's own words, before anything missed is put in front of them.
+        final String own = said;
         // Hora may speak again: what was missed is said first, in the same breath and the same hold of the book.
         Missed.Telling first = key != null ? prepareTelling() : null;
         if (first != null) {

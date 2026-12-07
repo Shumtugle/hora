@@ -23,7 +23,8 @@ import java.util.zip.ZipInputStream;
 
 /**
  * English into Russian on the phone itself, for text another app hands over
- * to be read aloud in Russian. The engine travels in the package (64-bit
+ * to be read aloud in Russian; and Finnish into Russian through English, for
+ * notifications, when the person asks for it. The engine travels in the package (64-bit
  * phones, Android 9 and later); its model is fetched once, like the voice's
  * packs, from where the app's own list in the assets says. Paragraphs go to
  * it in batches, the empty lines between them kept, so the reading keeps its
@@ -32,22 +33,54 @@ import java.util.zip.ZipInputStream;
  * Every call that translates or unpacks blocks: never on the window's thread.
  */
 final class Translator {
-    /** The fetch's key; the receiver hands a finished download back by it. */
-    static final String KEY = "translate:en-ru";
-    private static final String LIST = "talk/translate.json";
-    private static final String MODEL = "model.enru.intgemm.alphas.bin";
-    private static final String VOCAB = "vocab.enru.spm";
-    private static final String SHORTLIST = "lex.50.50.enru.s2t.bin";
-    /** The only names unpacked; anything else in the archive stays out. */
-    private static final List<String> FILES = Arrays.asList(MODEL, VOCAB, SHORTLIST, "NOTICE.txt",
-            "LICENSE-mpl-2.0.txt");
-    private static final List<String> NEEDED = Arrays.asList(MODEL, VOCAB, SHORTLIST);
+    /** One direction of translation: its model's files, where they live and how they are fetched. */
+    static final class Pair {
+        final String from;
+        final String into;
+        /** The fetch's key; the receiver hands a finished download back by it. */
+        final String key;
+        final String list;
+        final int title;
+        final String model;
+        final String vocab;
+        final String shortlist;
+        /** The only names unpacked; anything else in the archive stays out. */
+        final List<String> files;
+        final List<String> needed;
+        /** The open model, 0 while closed. */
+        long handle;
+
+        Pair(String from, String into, String list, int title) {
+            this.from = from;
+            this.into = into;
+            this.key = "translate:" + from + "-" + into;
+            this.list = list;
+            this.title = title;
+            String p = from + into;
+            model = "model." + p + ".intgemm.alphas.bin";
+            vocab = "vocab." + p + ".spm";
+            shortlist = "lex.50.50." + p + ".s2t.bin";
+            files = Arrays.asList(model, vocab, shortlist, "NOTICE.txt", "LICENSE-mpl-2.0.txt");
+            needed = Arrays.asList(model, vocab, shortlist);
+        }
+    }
+
+    static final Pair EN_RU = new Pair("en", "ru", "talk/translate.json", R.string.translate_download_title);
+    static final Pair FI_EN = new Pair("fi", "en", "talk/translate-fi.json", R.string.translate_fi_download_title);
+
+    /** The fetch's key of English into Russian, as earlier builds knew it. */
+    static final String KEY = EN_RU.key;
     private static final long MAX_FILE = 100L * 1024 * 1024;
     private static final int BATCH = 24;
-
-    private static long model;
+    /** The most of a Finnish notification put through the models. */
+    private static final int FINNISH_MOST = 600;
 
     private Translator() {
+    }
+
+    /** The pair a fetch's key names; null for none of them. */
+    static Pair byKey(String key) {
+        return EN_RU.key.equals(key) ? EN_RU : FI_EN.key.equals(key) ? FI_EN : null;
     }
 
     /** Whether this phone can run the engine at all. */
@@ -61,13 +94,21 @@ final class Translator {
     }
 
     static File dir(Context c) {
-        return new File(new File(c.getFilesDir(), "translate"), "en-ru");
+        return dir(c, EN_RU);
+    }
+
+    static File dir(Context c, Pair p) {
+        return new File(new File(c.getFilesDir(), "translate"), p.from + "-" + p.into);
     }
 
     /** Whether the model is on the phone. */
     static boolean ready(Context c) {
-        for (String f : NEEDED) {
-            if (!new File(dir(c), f).isFile()) {
+        return ready(c, EN_RU);
+    }
+
+    static boolean ready(Context c, Pair p) {
+        for (String f : p.needed) {
+            if (!new File(dir(c, p), f).isFile()) {
                 return false;
             }
         }
@@ -76,13 +117,21 @@ final class Translator {
 
     /** Whether the model is on its way now. */
     static boolean coming(Context c) {
-        return Fetch.active(c, KEY);
+        return coming(c, EN_RU);
+    }
+
+    static boolean coming(Context c, Pair p) {
+        return Fetch.active(c, p.key);
     }
 
     /** The model's size as the list gives it, in whole megabytes; 0 when the list cannot be read. */
     static int megabytes(Context c) {
+        return megabytes(c, EN_RU);
+    }
+
+    static int megabytes(Context c, Pair p) {
         try {
-            return (int) Math.round(entry(c).bytes / 1048576.0);
+            return (int) Math.round(entry(c, p).bytes / 1048576.0);
         } catch (IOException e) {
             return 0;
         }
@@ -90,20 +139,25 @@ final class Translator {
 
     /** Starts fetching the model, over any network: it is small, and the person asked for it just now. */
     static void fetch(Context c) throws IOException {
+        fetch(c, EN_RU, true);
+    }
+
+    /** Starts fetching a pair's model; over Wi-Fi only unless anyNetwork. */
+    static void fetch(Context c, Pair p, boolean anyNetwork) throws IOException {
         // The system's downloader writes only into the app's outer folder, as for the voice's packs.
         File dir = c.getExternalFilesDir("packs");
         if (dir == null) {
             throw new IOException("translate: no outer folder");
         }
         dir.mkdirs();
-        Fetch.start(c, KEY, entry(c), new File(dir, "translate-en-ru.zip"), true);
-        Diag.mark(c, "translate: model on its way");
+        Fetch.start(c, p.key, entry(c, p), new File(dir, "translate-" + p.from + "-" + p.into + ".zip"), anyNetwork);
+        Diag.mark(c, "translate: model " + p.from + "-" + p.into + " on its way");
     }
 
     /** The list's one item, from the assets: the model's name, size, sum and addresses. */
-    private static Fetch.Entry entry(Context c) throws IOException {
+    private static Fetch.Entry entry(Context c, Pair p) throws IOException {
         StringBuilder b = new StringBuilder();
-        try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getAssets().open(LIST), "UTF-8"))) {
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getAssets().open(p.list), "UTF-8"))) {
             String line;
             while ((line = r.readLine()) != null) {
                 b.append(line).append('\n');
@@ -112,7 +166,7 @@ final class Translator {
         try {
             JSONObject o = new JSONObject(b.toString());
             Fetch.Entry e = new Fetch.Entry();
-            e.name = c.getString(R.string.translate_download_title);
+            e.name = c.getString(p.title);
             e.bytes = o.optLong("bytes");
             e.sha256 = o.optString("sha256").toLowerCase(java.util.Locale.ROOT);
             e.sources = o.getJSONArray("sources");
@@ -129,14 +183,18 @@ final class Translator {
      * Moves the fetch on and unpacks the model once the file is whole and checked. Returns
      * Fetch.DONE, WORKING, FAILED or NONE. Slow: not on the main thread.
      */
-    static synchronized int finish(Context c) {
-        Fetch.Outcome o = Fetch.step(c, KEY);
+    static int finish(Context c) {
+        return finish(c, EN_RU);
+    }
+
+    static synchronized int finish(Context c, Pair p) {
+        Fetch.Outcome o = Fetch.step(c, p.key);
         if (o.state != Fetch.DONE) {
             return o.state;
         }
         try (InputStream in = new FileInputStream(o.file)) {
-            unpack(c, in);
-            Diag.mark(c, "translate: model in place");
+            unpack(c, p, in);
+            Diag.mark(c, "translate: model " + p.from + "-" + p.into + " in place");
             return Fetch.DONE;
         } catch (IOException e) {
             Diag.log(c, "translate: unpack failed", e);
@@ -147,8 +205,8 @@ final class Translator {
     }
 
     /** Only the known names, flat, into a fresh folder that replaces the old one only when complete. */
-    private static void unpack(Context c, InputStream zipped) throws IOException {
-        File target = dir(c);
+    private static void unpack(Context c, Pair p, InputStream zipped) throws IOException {
+        File target = dir(c, p);
         File fresh = new File(target.getParentFile(), target.getName() + ".new");
         delete(fresh);
         if (!fresh.mkdirs()) {
@@ -159,7 +217,7 @@ final class Translator {
             ZipEntry en;
             while ((en = z.getNextEntry()) != null) {
                 String name = new File(en.getName()).getName();
-                if (en.isDirectory() || !FILES.contains(name)) {
+                if (en.isDirectory() || !p.files.contains(name)) {
                     continue;
                 }
                 long total = 0;
@@ -175,13 +233,13 @@ final class Translator {
                 }
             }
         }
-        for (String f : NEEDED) {
+        for (String f : p.needed) {
             if (!new File(fresh, f).isFile()) {
                 delete(fresh);
                 throw new IOException("translate: " + f + " missing");
             }
         }
-        close();
+        close(p);
         delete(target);
         if (!fresh.renameTo(target)) {
             throw new IOException("translate: cannot put the model in place");
@@ -219,32 +277,84 @@ final class Translator {
         return all > 0 && cyr * 2 > all;
     }
 
-    private static synchronized long open(Context c) throws IOException {
-        if (model != 0) {
-            return model;
+    private static synchronized long open(Context c, Pair p) throws IOException {
+        if (p.handle != 0) {
+            return p.handle;
         }
         if (!possible()) {
             throw new IOException("engine: " + why());
         }
-        if (!ready(c)) {
-            throw new IOException("no model");
+        if (!ready(c, p)) {
+            throw new IOException("no model " + p.from + "-" + p.into);
         }
-        File d = dir(c);
+        File d = dir(c, p);
         long t0 = System.currentTimeMillis();
-        model = Machine.open("en", "ru", new File(d, MODEL).getPath(), new File(d, VOCAB).getPath(),
-                new File(d, SHORTLIST).getPath(), 2);
-        if (model == 0) {
-            throw new IOException("model refused: " + Machine.error());
+        long h = Machine.open(p.from, p.into, new File(d, p.model).getPath(), new File(d, p.vocab).getPath(),
+                new File(d, p.shortlist).getPath(), 2);
+        if (h == 0) {
+            throw new IOException("model " + p.from + "-" + p.into + " refused: " + Machine.error());
         }
-        Diag.mark(c, "translate: opened in " + (System.currentTimeMillis() - t0) + " ms");
-        return model;
+        p.handle = h;
+        Diag.mark(c, "translate: " + p.from + "-" + p.into + " opened in " + (System.currentTimeMillis() - t0) + " ms");
+        return h;
     }
 
-    /** Lets the model go; the next text opens it again. */
+    /** Lets every model go; the next text opens what it needs again. */
     static synchronized void close() {
-        if (model != 0) {
-            Machine.close(model);
-            model = 0;
+        close(EN_RU);
+        close(FI_EN);
+    }
+
+    private static synchronized void close(Pair p) {
+        if (p.handle != 0) {
+            Machine.close(p.handle);
+            p.handle = 0;
+        }
+    }
+
+    /**
+     * Whether Finnish can be put into the voice's language here and now: the engine runs and
+     * the models it takes are on the phone (Finnish into English, and English into Russian
+     * when the voice speaks Russian).
+     */
+    static boolean finnishReady(Context c, boolean intoRussian) {
+        return possible() && ready(c, FI_EN) && (!intoRussian || ready(c, EN_RU));
+    }
+
+    /** Whether a pair's model is being unpacked just now, its download already let go. */
+    static boolean unpacking(Context c, Pair p) {
+        File target = dir(c, p);
+        return new File(target.getParentFile(), target.getName() + ".new").exists();
+    }
+
+    /**
+     * A short Finnish text in Russian through English, or in English alone when the voice
+     * speaks English: one or two models one after the other, let go afterwards. For
+     * notifications, which are few and far between. Blocks.
+     */
+    static synchronized String fromFinnish(Context c, String fi, boolean intoRussian) throws IOException {
+        // Only the start is said anyway: a long letter is cut before it is translated, at a word.
+        if (fi.length() > FINNISH_MOST) {
+            int space = fi.lastIndexOf(' ', FINNISH_MOST);
+            fi = fi.substring(0, space > FINNISH_MOST / 2 ? space : FINNISH_MOST);
+        }
+        try {
+            String[] en = Machine.turn(open(c, FI_EN), new String[] {fi});
+            if (en == null || en.length != 1) {
+                throw new IOException("engine: " + Machine.error());
+            }
+            if (!intoRussian) {
+                return en[0];
+            }
+            // One model at a time: the voice's process holds the voices and maybe a language model too.
+            close(FI_EN);
+            String[] ru = Machine.turn(open(c, EN_RU), en);
+            if (ru == null || ru.length != 1) {
+                throw new IOException("engine: " + Machine.error());
+            }
+            return ru[0];
+        } finally {
+            close();
         }
     }
 
@@ -256,7 +366,7 @@ final class Translator {
         if (all == null || all.trim().isEmpty() || russian(all)) {
             return all;
         }
-        long m = open(c);
+        long m = open(c, EN_RU);
         String[] lines = all.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
         ArrayList<Integer> where = new ArrayList<Integer>();
         ArrayList<String> batch = new ArrayList<String>();

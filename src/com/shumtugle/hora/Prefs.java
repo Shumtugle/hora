@@ -763,6 +763,17 @@ final class Prefs {
         sp(c).edit().putBoolean(MORNING_BATTERY, on).commit();
     }
 
+    private static final String FI_TRANSLATE = "fi_translate";
+
+    /** Whether Finnish notifications are said in translation rather than named; read from the voice process. */
+    static boolean fiTranslateShared(Context c) {
+        return c.getSharedPreferences(FILE, Context.MODE_MULTI_PROCESS).getBoolean(FI_TRANSLATE, false);
+    }
+
+    static void setFiTranslate(Context c, boolean on) {
+        sp(c).edit().putBoolean(FI_TRANSLATE, on).commit();
+    }
+
     private static final String MISSED_SAY = "missed_say";
     private static final String MISSED_FULL = "missed_full";
 

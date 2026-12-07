@@ -1,0 +1,14 @@
+{
+ "name": "translate-fi-en-1.zip",
+ "bytes": 37593628,
+ "sha256": "db2035cbc1346c968ba8466fd5c92d88ca3fc92dbe3db9e119b0eea19d1970e4",
+ "license": "MPL-2.0",
+ "sources": [
+  {
+   "url": "https://raw.githubusercontent.com/Shumtugle/aitta/main/shelf/translate-fi-en-1/translate-fi-en-1.zip"
+  },
+  {
+   "url": "https://github.com/Shumtugle/aitta/releases/download/translate-fi-en-1/translate-fi-en-1.zip"
+  }
+ ]
+}
