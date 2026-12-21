@@ -139,6 +139,10 @@ public final class Herald extends NotificationListenerService {
                         if (t - earsOutAt > BLIP_MS) {
                             // The morning line's wait is counted from the moment headphones came, not from the first try.
                             arrivalAt = t;
+                            // A new wearing: the morning starts again from its greeting, and its wait is written down anew.
+                            morningTries.set(0);
+                            morningGreeted = false;
+                            roadHeld = false;
                             arrivalDay = now.get(java.util.Calendar.HOUR_OF_DAY) >= MORNING_FROM_HOUR ? today(now) : 0;
                             heldWhy = null;
                             Diag.mark(Herald.this, "herald: headphones on, " + Earpiece.kind(Earpiece.find(audio)));
@@ -195,6 +199,18 @@ public final class Herald extends NotificationListenerService {
                 return;
             }
             if (!morningGaveUp && morningDue()) {
+                long road = roadBusyFor();
+                if (road > 0) {
+                    // Turns are coming one after another: the morning waits for the road to fall quiet
+                    // instead of being cut by the next turn and begun again from its first word.
+                    if (!roadHeld) {
+                        roadHeld = true;
+                        Diag.mark(Herald.this, "herald: morning line waits for the road");
+                    }
+                    main.postDelayed(this, road);
+                    return;
+                }
+                roadHeld = false;
                 queueMorning(false);
                 return;
             }
@@ -211,6 +227,25 @@ public final class Herald extends NotificationListenerService {
 
     /** Main thread. The day of the last wearing begun after four in the morning, or zero. */
     private int arrivalDay;
+    /** A turn told less than this ago means the road is busy: the morning line waits rather than be cut. */
+    private static final long ROAD_CALM_MS = 30_000L;
+    /** When the last turn came in, elapsed time; zero before any. */
+    private volatile long lastTurnAt;
+    /** Main thread. The wait for the road is written down once, not at every look. */
+    private boolean roadHeld;
+    /** The greeting was heard and the line cut after it: the next try goes on from the time. */
+    private volatile boolean morningGreeted;
+
+    /** How much longer the road stays busy, in milliseconds; zero when it is calm. */
+    private long roadBusyFor() {
+        long t = lastTurnAt;
+        if (t == 0) {
+            return 0;
+        }
+        long left = ROAD_CALM_MS - (android.os.SystemClock.elapsedRealtime() - t);
+        return left > 0 ? left + 500 : 0;
+    }
+
     /** When headphones last came, elapsed time; the morning line waits no longer than allowed after it. */
     private volatile long arrivalAt = android.os.SystemClock.elapsedRealtime();
     /** Main thread. Headphones are in, as last seen by the device callback, and since when they were out. */
@@ -806,6 +841,7 @@ public final class Herald extends NotificationListenerService {
     private void dropMorning(String why) {
         keepMorningDay(today(java.util.Calendar.getInstance()));
         morningTries.set(0);
+        morningGreeted = false;
         Diag.mark(this, "herald: morning line dropped, " + why);
     }
 
@@ -920,13 +956,24 @@ public final class Herald extends NotificationListenerService {
             main.postDelayed(arrived, 5000);
             return;
         }
+        long road = example ? 0 : roadBusyFor();
+        if (road > 0) {
+            // A turn came while the weather was fetched: the road first, the morning when it is calm.
+            main.postDelayed(arrived, road);
+            return;
+        }
         android.content.res.Resources r = SpeechLanguage.resources(this);
         int h = now.get(java.util.Calendar.HOUR_OF_DAY);
         int min = now.get(java.util.Calendar.MINUTE);
-        StringBuilder s = new StringBuilder(r.getString(h < 12 ? R.string.morning_hello
+        // A second try after a cut goes on from the time: the greeting was heard the first time.
+        boolean again = !example && morningGreeted;
+        StringBuilder s = new StringBuilder(again ? "" : r.getString(h < 12 ? R.string.morning_hello
                 : h < 18 ? R.string.morning_hello_day : R.string.morning_hello_evening));
         String time = TimePhrase.bare(r, h, min);
-        s.append(' ').append(Character.toUpperCase(time.charAt(0))).append(time.substring(1)).append('.');
+        if (s.length() > 0) {
+            s.append(' ');
+        }
+        s.append(Character.toUpperCase(time.charAt(0))).append(time.substring(1)).append('.');
         StringBuilder parts = new StringBuilder("time");
         if (weather != null) {
             s.append(' ').append(weather);
@@ -951,14 +998,21 @@ public final class Herald extends NotificationListenerService {
         }
         if (how == WHOLE || how == CUT_BY_USER) {
             morningTries.set(0);
+            morningGreeted = false;
             keepMorningDay(today(now));
             Diag.mark(this, "herald: morning line, " + parts);
         } else if (morningTries.incrementAndGet() <= 3) {
+            // Only a line begun and then cut was heard from its start; one that never sounded
+            // (no focus, no headphones) still owes its greeting.
+            if (how == CUT) {
+                morningGreeted = true;
+            }
             // Not heard (the sound was taken, or something cut it): again in a few seconds,
             // and after that at the next headphones.
             main.postDelayed(arrived, 5000);
         } else {
             morningTries.set(0);
+            morningGreeted = false;
             main.post(new Runnable() {
                 @Override
                 public void run() {
@@ -1386,6 +1440,9 @@ public final class Herald extends NotificationListenerService {
             NavWhisper.unsay(before);
             Diag.mark(this, "nav: replaced by a newer hint, " + (before.time >= 0
                     ? "time, " + NavWhisper.TIME_NAMES[before.time] : NavArrow.NAMES[before.kind]));
+        }
+        if (s.time < 0 && !s.sample) {
+            lastTurnAt = android.os.SystemClock.elapsedRealtime();
         }
         if (newsSpeaking && s.time < 0) {
             // Only a turn cuts a notification short; the time left can wait for it.
