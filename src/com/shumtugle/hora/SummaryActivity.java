@@ -71,7 +71,7 @@ public final class SummaryActivity extends Activity {
                         handler.removeCallbacks(giveUp);
                         if (told != null && !told.isEmpty()) {
                             try {
-                                VoiceService.answerMarked(app, told, teller);
+                                VoiceService.answer(app, told, teller);
                             } catch (IllegalStateException e) {
                                 Diag.mark(app, "shortcut: summary not said, " + e.getClass().getSimpleName());
                             }

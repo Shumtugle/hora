@@ -7,14 +7,14 @@ import java.util.List;
 
 /**
  * The day in a few sentences, as the talking voice says it on a touch: the date and time, the sky,
- * the book and where it stands, the paper's first headline, and how much was read into one's
- * headphones today. Only what is there is said. Built off the main thread: it reads files.
+ * the book and where it stands, and how much was read into one's headphones today. Only what is
+ * there is said. Built off the main thread: it reads files.
  */
 final class DaySummary {
     private DaySummary() {
     }
 
-    /** The words, with an English headline marked whole for the English voice. */
+    /** The words, ready to be said. */
     static String build(Context c) {
         Resources r = SpeechLanguage.resources(c);
         StringBuilder b = new StringBuilder();
@@ -39,16 +39,6 @@ final class DaySummary {
             if (!title.isEmpty()) {
                 b.append(' ').append(chapter.isEmpty() ? r.getString(R.string.day_say_book, title)
                         : r.getString(R.string.day_say_book_at, title, chapter));
-            }
-        }
-        if (Beta.open(c) && News.on(c)) {
-            News.Paper p = News.paper(c);
-            if (p != null && !p.items.isEmpty()) {
-                News.Item first = p.items.get(0);
-                // Ended as a sentence before it is marked, so what follows is heard as the next one.
-                String t = sentence(first.title);
-                String head = "en".equals(first.lang) ? Foreign.whole(t) : t;
-                b.append(' ').append(r.getQuantityString(R.plurals.day_say_paper, p.items.size(), p.items.size(), head));
             }
         }
         if (Heard.on(c)) {

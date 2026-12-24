@@ -32,8 +32,6 @@ public final class VoiceService extends Service {
     private static final String EXTRA_VOICE = "voice";
     /** The bot speaking for itself: the phone's voice may say it, when asked for. */
     private static final String EXTRA_ANSWER = "answer";
-    /** The text carries its own language marks, set by Hora where it knows the language, as for a headline. */
-    private static final String EXTRA_MARKED = "marked";
     /** The text comes from another app to be put into Russian first, here, where the service keeps the process alive. */
     private static final String EXTRA_TRANSLATE = "translate";
     private static final String CHANNEL = "speech";
@@ -69,25 +67,12 @@ public final class VoiceService extends Service {
      * read aloud, is never handed over: that is speak().
      */
     static void answer(Context c, String text, int voice) {
-        speak(c, text, voice, 1f, true, false);
-    }
-
-    /**
-     * An answer whose English parts Hora marked itself (Foreign.whole), because it knows their language:
-     * they are read by the English model even when too short to be found as English.
-     */
-    static void answerMarked(Context c, String text, int voice) {
-        speak(c, text, voice, 1f, true, true);
+        speak(c, text, voice, 1f, true);
     }
 
     private static void speak(Context c, String text, int voice, float pace, boolean answer) {
-        speak(c, text, voice, pace, answer, false);
-    }
-
-    private static void speak(Context c, String text, int voice, float pace, boolean answer, boolean marked) {
         Intent i = new Intent(c, VoiceService.class)
                 .putExtra(EXTRA_ANSWER, answer)
-                .putExtra(EXTRA_MARKED, marked)
                 .setAction(ACTION_SPEAK)
                 .putExtra(EXTRA_TEXT, text)
                 .putExtra(EXTRA_SPEED, Math.max(Prefs.SPEED_MIN, Prefs.speedShared(c) * pace))
@@ -156,8 +141,7 @@ public final class VoiceService extends Service {
                         intent.getFloatExtra(EXTRA_SPEED, 1.0f),
                         intent.getIntExtra(EXTRA_PAUSE, 0),
                         intent.getIntExtra(EXTRA_VOICE, 0),
-                        intent.getBooleanExtra(EXTRA_ANSWER, false),
-                        intent.getBooleanExtra(EXTRA_MARKED, false));
+                        intent.getBooleanExtra(EXTRA_ANSWER, false));
                 return START_NOT_STICKY;
             }
         } else {
@@ -208,7 +192,7 @@ public final class VoiceService extends Service {
                     @Override
                     public void run() {
                         if (said != null && !said.trim().isEmpty() && quiet == silenced.get()) {
-                            enqueue(said, speed, pauseMs, 0, false, false);
+                            enqueue(said, speed, pauseMs, 0, false);
                         }
                         pending.decrementAndGet();
                         finishIfIdle();
@@ -219,7 +203,7 @@ public final class VoiceService extends Service {
     }
 
     private void enqueue(final String given, final float speed, final int pauseMs, final int voiceNo,
-            final boolean answer, final boolean marked) {
+            final boolean answer) {
         final int gen = generation.incrementAndGet();
         pending.incrementAndGet();
         worker.execute(new Runnable() {
@@ -246,17 +230,6 @@ public final class VoiceService extends Service {
                     String spoken;
                     if (phone) {
                         spoken = TextPrep.clean(Foreign.plain(text));
-                    } else if (marked && Foreign.has(text) && voice.speaksEnglish()) {
-                        // Each part in its own language: the marked ones whole by the English model.
-                        StringBuilder said = new StringBuilder();
-                        for (Foreign.Piece p : Foreign.pieces(text)) {
-                            if (said.length() > 0) {
-                                said.append(' ');
-                            }
-                            said.append(p.english ? voice.normalizeEnglish(TextPrep.clean(p.text))
-                                    : voice.normalize(Lexicon.get(VoiceService.this).applyRules(TextPrep.clean(p.text))));
-                        }
-                        spoken = said.toString();
                     } else {
                         spoken = voice.normalize(Lexicon.get(VoiceService.this).applyRules(TextPrep.clean(Foreign.plain(text))));
                     }

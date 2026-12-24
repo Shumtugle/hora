@@ -411,40 +411,6 @@
     <string name="nav_day">Day</string>
     <string name="day_feels">feels like %s</string>
     <string name="day_tomorrow">Tomorrow up to %1$s, %2$s</string>
-    <string name="day_news">The paper</string>
-    <plurals name="day_news_count">
-        <item quantity="one">%d headline</item>
-        <item quantity="other">%d headlines</item>
-    </plurals>
-    <string name="day_news_wait">on its way</string>
-    <string name="day_news_none">no answer</string>
-    <string name="day_news_retry">touch to ask again</string>
-    <string name="day_news_all">Read them all</string>
-    <string name="day_news_read">Read aloud: %s</string>
-    <string name="settings_news">News on the Day</string>
-    <string name="settings_news_sub">Headlines only, read aloud when touched.</string>
-    <plurals name="day_news_sources">
-        <item quantity="one">%d source</item>
-        <item quantity="other">%d sources</item>
-    </plurals>
-    <string name="day_news_pick">no sources chosen</string>
-    <string name="day_news_sources_link">Sources</string>
-    <string name="news_title">Sources</string>
-    <string name="news_lead">The paper gathers headlines from the feeds switched on. Eight at most at once.</string>
-    <string name="news_on">In the paper \u00b7 %1$d of %2$d</string>
-    <string name="news_needs_english">needs the English voice</string>
-    <string name="news_catalog">Catalogue</string>
-    <plurals name="news_feeds">
-        <item quantity="one">%d feed</item>
-        <item quantity="other">%d feeds</item>
-    </plurals>
-    <string name="news_lang_ru">in Russian</string>
-    <string name="news_lang_en">in English</string>
-    <string name="news_limit">%d at most: switch one off first.</string>
-    <string name="news_no_english">English rubrics appear once the English voice is downloaded.</string>
-    <string name="news_rubric_lead">A paper\'s name appears when its feed first answers.</string>
-    <string name="news_not_yet">has not answered yet</string>
-    <string name="about_news">News feed catalogue</string>
     <string name="day_heard">Read into your headphones \u00b7 %d</string>
     <string name="day_heard_show">touch to show</string>
     <string name="heard_switch">Keep until midnight</string>
@@ -452,10 +418,6 @@
     <string name="day_say_action">hear the day</string>
     <string name="day_say_book">The book is “%1$s”.</string>
     <string name="day_say_book_at">The book is “%1$s”, %2$s.</string>
-    <plurals name="day_say_paper">
-        <item quantity="one">%1$d headline in the paper. First: %2$s</item>
-        <item quantity="other">%1$d headlines in the paper. First: %2$s</item>
-    </plurals>
     <string name="day_say_heard">Read into your headphones today: %d.</string>
     <string name="day_talk_on">Continue the talk</string>
     <string-array name="day_sky">

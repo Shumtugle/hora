@@ -46,16 +46,6 @@ public final class DayActivity extends Activity {
     private String drawnHeard = NONE;
     /** The heard ones whose words are shown, by when they were heard; kept while the app runs. */
     private static final java.util.Set<Long> shownHeard = new java.util.HashSet<Long>();
-    private LinearLayout news;
-    private String drawnNews = NONE;
-    private boolean fetchingNews;
-    /** The choice of feeds the last asking came back empty for; a failure for another choice is not shown. */
-    private String newsFailedFor;
-    /** When headlines were last asked for, so the screen asks again on its own every half hour, not every second. */
-    private long lastNewsTry;
-    private static final long NEWS_FLOOR_MS = 60 * 1000L;
-    /** Whether the headlines are unfolded; kept while the app runs, folded again on the next start. */
-    private static boolean newsOpen;
     /** What each part was last drawn from, so it is drawn again only when that changed; NONE draws anew. */
     private static final String NONE = "-";
     private String drawnWeather = NONE;
@@ -133,8 +123,6 @@ public final class DayActivity extends Activity {
         drawnBook = NONE;
         drawnTalk = NONE;
         drawnHeard = NONE;
-        drawnNews = NONE;
-        lastNewsTry = 0;
         bookUri = NONE;
         handler.post(tick);
         fetch();
@@ -235,8 +223,6 @@ public final class DayActivity extends Activity {
         list.addView(weather, gap(14));
         book = Ui.column(this);
         list.addView(book, gap(14));
-        news = Ui.column(this);
-        list.addView(news, gap(14));
         heard = Ui.column(this);
         list.addView(heard, Ui.lp(Ui.MATCH, Ui.WRAP));
         talk = Ui.column(this);
@@ -292,8 +278,6 @@ public final class DayActivity extends Activity {
         }
         showWeather();
         showBook();
-        newsDue();
-        showNews();
         showHeard();
         showTalk();
     }
@@ -334,7 +318,7 @@ public final class DayActivity extends Activity {
                                 return;
                             }
                             try {
-                                VoiceService.answerMarked(app, told, teller);
+                                VoiceService.answer(app, told, teller);
                             } catch (IllegalStateException e) {
                                 Diag.mark(app, "day: summary not said, " + e.getClass().getSimpleName());
                             }
@@ -775,274 +759,6 @@ public final class DayActivity extends Activity {
             }
         });
         return c;
-    }
-
-    // ---- The news ----
-
-    /** Headlines are a developer-room thing: shown only while it is open and they are switched on there. */
-    private boolean newsShown() {
-        return Beta.open(this) && News.on(this);
-    }
-
-    private void fetchNews() {
-        fetchNews(false);
-    }
-
-    /** Asks for the paper; again, after a touch, also asks at once the feeds that failed a moment ago. */
-    private void fetchNews(final boolean again) {
-        if (fetchingNews || !newsShown()) {
-            return;
-        }
-        fetchingNews = true;
-        lastNewsTry = System.currentTimeMillis();
-        final String asked = News.signature(this);
-        final android.content.Context app = getApplicationContext();
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                News.Paper p = null;
-                try {
-                    p = News.fetch(app, again);
-                } finally {
-                    final boolean failed = p == null || p.items.isEmpty();
-                    handler.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            fetchingNews = false;
-                            newsFailedFor = failed ? asked : null;
-                            drawnNews = NONE;
-                        }
-                    });
-                }
-            }
-        }, "day-news").start();
-    }
-
-    /** Asks again when a feed switched on is due. Called every tick; does nothing most of the time. */
-    private void newsDue() {
-        if (fetchingNews || !newsShown() || News.active(this).isEmpty() || !News.due(this)) {
-            return;
-        }
-        // Which feed is due, and when, the paper decides (half an hour, five minutes after a failure);
-        // the Day only never asks more often than once a minute.
-        long now = System.currentTimeMillis();
-        if (lastNewsTry == 0 || now < lastNewsTry || now - lastNewsTry >= NEWS_FLOOR_MS) {
-            fetchNews();
-        }
-    }
-
-    private void openSources() {
-        startActivity(new Intent(this, NewsActivity.class));
-    }
-
-    private void showNews() {
-        boolean shown = newsShown();
-        String sig = shown ? News.signature(this) : "";
-        News.Paper p = shown && !sig.isEmpty() ? News.paper(this) : null;
-        boolean failed = shown && sig.equals(newsFailedFor);
-        final List<News.Item> items = p == null || p.items.isEmpty() ? null : p.items;
-        // The same headlines fetched again redraw nothing; the asking shows only while there is nothing to show.
-        StringBuilder heads = new StringBuilder();
-        if (items != null) {
-            for (News.Item it : items) {
-                heads.append(it.key()).append('\n');
-            }
-        }
-        java.util.Calendar now = java.util.Calendar.getInstance();
-        // Also drawn anew for a name learned meanwhile, and on a new day, when "20:15" turns into a date.
-        String key = shown + "|" + sig.hashCode() + "|" + newsOpen + "|" + News.namesVersion() + "|"
-                + now.get(java.util.Calendar.DAY_OF_YEAR) + "|"
-                + (items == null ? "none|" + fetchingNews + "|" + failed : heads.toString().hashCode() + "|" + p.sources);
-        if (key.equals(drawnNews)) {
-            return;
-        }
-        drawnNews = key;
-        news.removeAllViews();
-        news.setVisibility(shown ? View.VISIBLE : View.GONE);
-        if (!shown) {
-            return;
-        }
-        String state;
-        if (sig.isEmpty()) {
-            state = getString(R.string.day_news_pick);
-        } else if (items != null) {
-            state = getResources().getQuantityString(R.plurals.day_news_count, items.size(), items.size()) + ", "
-                    + getResources().getQuantityString(R.plurals.day_news_sources, p.sources, p.sources);
-        } else {
-            state = getString(fetchingNews || p == null && !failed ? R.string.day_news_wait : R.string.day_news_none);
-        }
-        boolean open = newsOpen && items != null;
-
-        LinearLayout head = Ui.row(this);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(Ui.text(this, getString(R.string.day_news), 16, Palette.INK));
-        TextView what = Ui.text(this, "\u00b7 " + state, 14, Palette.MUTED);
-        what.setSingleLine(true);
-        what.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        wp.leftMargin = dp(10);
-        head.addView(what, wp);
-        head.setContentDescription(getString(R.string.day_news) + ", " + state
-                + (items == null && !fetchingNews && !sig.isEmpty() ? ", " + getString(R.string.day_news_retry) : ""));
-        if (items != null) {
-            // The chevron of the folds in the settings: down while folded, up while open.
-            TextView mark = Ui.text(this, "\u203a", 20, Palette.MUTED);
-            mark.setRotation(open ? -90f : 90f);
-            mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            head.addView(mark);
-            head.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    newsOpen = !newsOpen;
-                    drawnNews = NONE;
-                    showNews();
-                    // The screen reader stays on the paper's title, drawn anew under it, once it is laid out.
-                    if (news.getChildCount() > 0) {
-                        final View again = news.getChildAt(0) instanceof LinearLayout
-                                && ((LinearLayout) news.getChildAt(0)).getChildCount() > 0 && newsOpen
-                                ? ((LinearLayout) news.getChildAt(0)).getChildAt(0) : news.getChildAt(0);
-                        again.post(new Runnable() {
-                            @Override
-                            public void run() {
-                                again.performAccessibilityAction(
-                                        android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
-                            }
-                        });
-                    }
-                }
-            });
-        } else if (sig.isEmpty()) {
-            // Nothing switched on: a touch goes to the sources.
-            head.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    openSources();
-                }
-            });
-        } else if (!fetchingNews) {
-            // No answer: a touch asks again at once.
-            head.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    newsFailedFor = null;
-                    lastNewsTry = 0;
-                    fetchNews(true);
-                    drawnNews = NONE;
-                    showNews();
-                }
-            });
-        }
-        head.setPadding(dp(20), dp(14), dp(16), dp(14));
-        head.setMinimumHeight(dp(52));
-
-        if (!open) {
-            head.setBackground(Ui.pressable(pill()));
-            news.addView(head, Ui.lp(Ui.MATCH, Ui.WRAP));
-            return;
-        }
-        LinearLayout plate = Kit.plate(this);
-        head.setBackground(Ui.pressable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)));
-        plate.addView(head, Ui.lp(Ui.MATCH, Ui.WRAP));
-        java.text.DateFormat clock = android.text.format.DateFormat.getTimeFormat(this);
-        java.util.Calendar today = java.util.Calendar.getInstance();
-        java.text.DateFormat day = new java.text.SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(
-                getResources().getConfiguration().getLocales().get(0), "dMMM"), getResources().getConfiguration().getLocales().get(0));
-        for (final News.Item it : items) {
-            View line = new View(this);
-            line.setBackgroundColor(Palette.LINE);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.MATCH, Math.max(1, dp(1)));
-            lp.leftMargin = dp(20);
-            lp.rightMargin = dp(20);
-            plate.addView(line, lp);
-            LinearLayout row = Ui.row(this);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(20), dp(10), dp(12), dp(10));
-            row.setBackground(Ui.pressable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)));
-            LinearLayout words = Ui.column(this);
-            TextView t = Ui.text(this, it.title, 15, Palette.INK);
-            t.setMaxLines(3);
-            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            t.setLineSpacing(0, 1.15f);
-            words.addView(t);
-            java.util.Calendar when = java.util.Calendar.getInstance();
-            when.setTimeInMillis(it.at);
-            boolean sameDay = when.get(java.util.Calendar.YEAR) == today.get(java.util.Calendar.YEAR)
-                    && when.get(java.util.Calendar.DAY_OF_YEAR) == today.get(java.util.Calendar.DAY_OF_YEAR);
-            String from = News.name(this, it.feed) + (!it.dated ? ""
-                    : " \u00b7 " + (sameDay ? clock.format(when.getTime()) : day.format(when.getTime())));
-            TextView meta = Ui.text(this, from, 12, Palette.HINT);
-            meta.setSingleLine(true);
-            meta.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            LinearLayout.LayoutParams mp = Ui.lp(Ui.MATCH, Ui.WRAP);
-            mp.topMargin = dp(3);
-            words.addView(meta, mp);
-            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            tp.rightMargin = dp(12);
-            row.addView(words, tp);
-            ImageView read = Ui.iconButton(this, R.drawable.ic_play, Palette.RAISED, 36,
-                    getString(R.string.day_news_read, it.title));
-            read.setImageTintList(ColorStateList.valueOf(Palette.INK));
-            // The whole row reads the headline: the screen reader hears it once, as one thing to touch.
-            read.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            row.setContentDescription(getString(R.string.day_news_read, it.title) + ", " + from);
-            View.OnClickListener say = new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    VoiceService.answerMarked(DayActivity.this, spoken(it), voice);
-                }
-            };
-            read.setOnClickListener(say);
-            row.setOnClickListener(say);
-            row.addView(read, Ui.lp(dp(36), dp(36)));
-            plate.addView(row, Ui.lp(Ui.MATCH, Ui.WRAP));
-        }
-        LinearLayout links = Ui.row(this);
-        links.setGravity(Gravity.CENTER_VERTICAL);
-        TextView all = Kit.link(this, getString(R.string.day_news_all), new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                VoiceService.answerMarked(DayActivity.this, together(items), voice);
-            }
-        });
-        links.addView(all, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        links.addView(Kit.link(this, getString(R.string.day_news_sources_link), new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                openSources();
-            }
-        }));
-        links.setPadding(dp(20), 0, dp(20), dp(4));
-        plate.addView(links, Ui.lp(Ui.MATCH, Ui.WRAP));
-        news.addView(plate, Ui.lp(Ui.MATCH, Ui.WRAP));
-    }
-
-    /** A headline as it is to be said: an English one whole for the English voice, as its feed's language says. */
-    private static String spoken(News.Item it) {
-        return "en".equals(it.lang) ? Foreign.whole(it.title) : it.title;
-    }
-
-    /** The folded headlines: a pill of the screen's own surface with a thin edge. */
-    private android.graphics.drawable.GradientDrawable pill() {
-        android.graphics.drawable.GradientDrawable g = Ui.round(Palette.SURFACE, 26, this);
-        g.setStroke(Math.max(1, dp(1)), Palette.LINE);
-        return g;
-    }
-
-    /** All the headlines as one text to be read, each ending as a sentence does, each in its own language. */
-    private static String together(List<News.Item> items) {
-        StringBuilder b = new StringBuilder();
-        for (News.Item it : items) {
-            if (b.length() > 0) {
-                b.append(' ');
-            }
-            String t = it.title;
-            char end = t.isEmpty() ? '.' : t.charAt(t.length() - 1);
-            if (end != '.' && end != '!' && end != '?' && end != '\u2026') {
-                t = t + ".";
-            }
-            b.append("en".equals(it.lang) ? Foreign.whole(t) : t);
-        }
-        return b.toString();
     }
 
     // ---- What was heard ----

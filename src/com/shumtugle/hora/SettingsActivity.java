@@ -715,33 +715,6 @@ public final class SettingsActivity extends Activity {
         note.setLineSpacing(0, 1.3f);
         note.setPadding(dp(4), 0, dp(4), 0);
         beta.addView(note, Kit.wide());
-        // The paper on the Day: switched on only here; its sources are chosen from the paper itself.
-        LinearLayout newsPlate = Kit.plate(this);
-        newsPlate.addView(Kit.rowToggle(this, getString(R.string.settings_news), getString(R.string.settings_news_sub),
-                News.on(this), new Kit.Flip() {
-                    @Override
-                    public void flipped(boolean on) {
-                        News.setOn(SettingsActivity.this, on);
-                        Diag.mark(SettingsActivity.this, "settings: news on the day " + (on ? "on" : "off"));
-                        showDeveloper();
-                    }
-                }), Kit.wide());
-        if (News.on(this)) {
-            // The paper's sources open from the paper itself; the settings, being the table of contents, list them too.
-            int on = News.active(this).size();
-            View sources = Kit.rowNav(this, getString(R.string.news_title), on + "\u00a0/\u00a0" + News.MAX_CHOSEN,
-                    new View.OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            startActivity(new Intent(SettingsActivity.this, NewsActivity.class));
-                        }
-                    });
-            // Heard as words, not as a slash between two numbers.
-            sources.setContentDescription(getString(R.string.news_title) + ", "
-                    + getString(R.string.news_on, on, News.MAX_CHOSEN));
-            newsPlate.addView(sources, Kit.wide());
-        }
-        beta.addView(newsPlate, Kit.below(this, 12));
         beta.addView(Kit.link(this, getString(R.string.dev_close), new View.OnClickListener() {
             @Override
             public void onClick(View v) {

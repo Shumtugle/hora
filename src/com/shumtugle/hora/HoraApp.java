@@ -57,6 +57,8 @@ public final class HoraApp extends Application {
         if (getPackageName().equals(processName())) {
             Export.schedule(this);
             watchForeground();
+            // Headlines are no longer read here: the feeds once chosen for them leave the phone too.
+            deleteSharedPreferences("news");
             // Trial samples once taken from the folder by hand: the app carries its own now.
             final android.content.Context app = this;
             new Thread(new Runnable() {
